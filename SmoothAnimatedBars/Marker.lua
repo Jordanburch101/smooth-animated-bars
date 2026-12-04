@@ -120,7 +120,8 @@ local function Jet(liquid, dt)
         local speed = (45 + 75 * push) * (0.85 + 0.3 * math.random())
         local angle = j.angle + (math.random() - 0.5) * 0.35
         liquid:EmitMote(edge - 1, h * (0.45 + 0.3 * math.random()), math.cos(angle) * speed, math.sin(angle) * speed,
-            0.35 + 0.3 * math.random(), (9 + 6 * math.random()) * (0.6 + 0.4 * push), BLOOD_HOT, BLOOD_DEEP, JET, true)
+            0.35 + 0.3 * math.random(), (9 + 6 * math.random()) * (0.6 + 0.4 * push),
+            liquid.theme.jetFrom or BLOOD_HOT, liquid.theme.jetTo or BLOOD_DEEP, JET, true)
     end
 end
 
@@ -332,9 +333,31 @@ end
 -- game's own deep red (Bars.lua, PLATE_SHADE) the bleed shows against it. Colour changes per DoT on plates go here.
 local PLATE_LOOKS = {}
 
+-- Each school's colour setting, by its theme key: "default" for its own look, or a theme the player picked.
+local DOT_SETTING = { blood = "dotPhysicalColor", holy = "dotHolyColor", fire = "dotFireColor", plague = "dotNatureColor",
+                      frost = "dotFrostColor", shadow = "dotShadowColor", arcane = "dotArcaneColor" }
+
 -- A DoT liquid's theme by key: the unit frames' version of the theme (Bars.Theme), with its look's changes, and on a
--- nameplate (plate) its plate look's.
-local function DotTheme(key, plate)
+-- nameplate (plate) its plate look's. With a theme picked for its school, that theme with the look's behaviour (a
+-- poison's skulls, a bleed's heartbeat and jets) in its colours (Themes.OnTheme); own: the look as it is, whatever is
+-- picked (the editor's Default tile).
+local function DotTheme(key, plate, own)
+    local setting = DOT_SETTING[key]
+    local choice = not own and setting and ns.Core.EffectChoice(setting)
+    if choice and choice ~= "default" and ns.Themes.list[choice] then
+        local theme = ns.Bars.Theme(choice)
+        local t = setmetatable(ns.Themes.OnTheme(LookFor(key), theme), { __index = theme })
+        t.jetFrom, t.jetTo = theme.splashFrom, theme.splashTo
+        if t.ambient then
+            local ambient = {}
+            for _, emitter in ipairs(t.ambient) do
+                if not (plate and emitter.spill) then ambient[#ambient + 1] = emitter end
+            end
+            t.ambient = ambient
+        end
+        if plate then t.jets = nil end
+        return t
+    end
     local base = ns.Bars.Theme(key)
     local look = LookFor(key)
     local plateLook = plate and PLATE_LOOKS[key]
@@ -402,6 +425,45 @@ end
 --------------------------------------------------------------------------------
 
 local RaiseExternal -- another addon's bar's marker to its liquid's level (below)
+
+-- Where a marker's kill icon sits (asked for). On the target frame (and its examples): on the portrait
+-- (dotKillIconAnchor "PORTRAIT", the default, centred there as before), or its point on the frame's same point; moved by
+-- dotKillIconX and dotKillIconY. On a nameplate: beside its bar, outside it at the side or corner picked
+-- (plateKillIconAnchor, left by default, PLATE_ICON_GAP clear of it; CENTER over the bar's middle), moved by
+-- plateKillIconX and plateKillIconY.
+local OUTSIDE = { LEFT = "RIGHT", RIGHT = "LEFT", TOP = "BOTTOM", BOTTOM = "TOP", TOPLEFT = "BOTTOMRIGHT",
+                  TOPRIGHT = "BOTTOMLEFT", BOTTOMLEFT = "TOPRIGHT", BOTTOMRIGHT = "TOPLEFT", CENTER = "CENTER" }
+
+-- Its point, the region and point it goes on, and the offsets.
+local function IconPoint(m)
+    local spec = m.spec
+    local Get = ns.Core.Get
+    if spec.plate then
+        local anchor = Get("plateKillIconAnchor")
+        if not OUTSIDE[anchor] then anchor = "LEFT" end
+        local x, y = tonumber(Get("plateKillIconX")) or 0, tonumber(Get("plateKillIconY")) or 0
+        -- Clear of the bar, away from it on each side named.
+        if anchor:find("LEFT") then x = x - PLATE_ICON_GAP elseif anchor:find("RIGHT") then x = x + PLATE_ICON_GAP end
+        if anchor:find("TOP") then y = y + PLATE_ICON_GAP elseif anchor:find("BOTTOM") then y = y - PLATE_ICON_GAP end
+        return OUTSIDE[anchor], spec.bar, anchor, x, y
+    end
+    local anchor = Get("dotKillIconAnchor")
+    local x, y = tonumber(Get("dotKillIconX")) or 0, tonumber(Get("dotKillIconY")) or 0
+    if anchor == "PORTRAIT" or not ns.Core.KILL_ANCHOR[anchor] then
+        return "CENTER", spec.portrait or spec.iconHost, "CENTER", x, y
+    end
+    return anchor, spec.iconHost, anchor, x, y
+end
+
+-- The icon, and an example's stand-in for it (Marker.Reveal), where they go.
+local function PlaceIcon(m)
+    for _, f in ipairs({ m.window, m.showcase or false }) do
+        if f then
+            f:ClearAllPoints()
+            f:SetPoint(IconPoint(m))
+        end
+    end
+end
 
 -- spec: { bar = the health bar, mask = its mask or nil, iconHost = the frame the kill icon belongs to,
 -- portrait = the region it sits on, source = function() returning max, health, total, list (max and health
@@ -474,11 +536,7 @@ local function New(spec)
     -- The kill icon.
     local host = spec.iconHost
     m.window = CreateFrame("Frame", nil, host)
-    if spec.plate then
-        m.window:SetPoint("RIGHT", bar, "LEFT", -PLATE_ICON_GAP, 0)
-    else
-        m.window:SetPoint("CENTER", spec.portrait or host, "CENTER")
-    end
+    PlaceIcon(m)
     m.window:SetClipsChildren(true)
     m.window:Hide()
     m.killBar = HiddenBar(m.window)
@@ -645,7 +703,8 @@ local function Refresh(m)
         ns.Bars.StirBar(m.bar)
     end
     m.value = total
-    m.window:SetShown(m.hasIcon and ns.Core.Get(m.iconKey) and true or false)
+    -- An example showing its stand-in (Marker.Reveal) leaves its own icon out meanwhile.
+    m.window:SetShown(m.hasIcon and ns.Core.Get(m.iconKey) and not m.showing and true or false)
     RaiseIcon(m)
     return true
 end
@@ -983,6 +1042,10 @@ function Marker.Apply()
         if not on then Hide(m) end
         any = any or on
     end
+    -- A stand-in showing goes with its marker or icon (ShowcaseAll, below).
+    for _, m in ipairs(previews) do
+        if m.showing then Marker.ShowcaseAll() break end
+    end
     -- The health liquid a level above each marker (Bars.SetOver), so its front always lies over the DoT liquids. A
     -- nameplate's is raised over its marker already (RaisePlateMarker).
     Each(function(m)
@@ -993,6 +1056,98 @@ function Marker.Apply()
         driver:SetScript("OnUpdate", ns.Timed("DoT marker", OnUpdate))
     end
     if driver then driver:SetShown(any and true or false) end
+end
+
+-- After the kill icon's place changed: every marker's icon moves there.
+function Marker.PlaceIcons()
+    Each(PlaceIcon)
+end
+
+-- While a kill icon's place is being changed (asked for), the editor's examples show it whole, whatever the scene is
+-- doing (the icon otherwise comes only as their DoTs near a kill), for REVEAL_FOR seconds after the last change: a
+-- stand-in of the icon in its own frame, placed as the icon is, the example's own icon left out meanwhile (m.showing).
+-- kind: "target" (the target frame's) or "plate" (the nameplates').
+local REVEAL_FOR = 10
+local revealUntil = { target = 0, plate = 0 }
+
+local function Showcase(m)
+    if m.showcase ~= nil then return m.showcase end
+    m.showcase = false
+    local f = CreateFrame("Frame", nil, m.spec.iconHost)
+    local t = f:CreateTexture(nil, "OVERLAY")
+    if not Marker.KillIcon(t, m.spec.plate and PLATE_ICON_HEIGHT or nil) then return false end
+    t:SetPoint("CENTER")
+    f:SetSize(t:GetSize())
+    f:Hide()
+    m.showcase = f
+    PlaceIcon(m)
+    return f
+end
+
+-- Each example's stand-in shown or not: while its reveal lasts and its marker and icon are on (m.live: the marker's own
+-- setting, Marker.Apply), so it goes at once with either (a review found it stayed up to 10 s after).
+local function ShowcaseAll()
+    local now = GetTime()
+    for _, m in ipairs(previews) do
+        local kind = m.spec.plate and "plate" or "target"
+        local on = not m.spec.external and m.hasIcon and m.live and now < revealUntil[kind] and ns.Core.Get(m.iconKey)
+            and true or false
+        local f = on and Showcase(m) or m.showcase
+        m.showing = on and f and true or false
+        if f then
+            f:SetShown(m.showing)
+            if m.showing then
+                f:SetFrameLevel(m.window:GetFrameLevel() + 1)
+                m.window:Hide()
+            end
+        end
+    end
+end
+
+Marker.ShowcaseAll = ShowcaseAll
+
+-- One timer at a time (a slider drag reveals dozens of times a second): when it runs out early, as a later change pushed
+-- the end on, it waits again for what is left.
+local revealTimer = false
+local function RevealCheck()
+    revealTimer = false
+    ShowcaseAll()
+    local left = math.max(revealUntil.target, revealUntil.plate) - GetTime()
+    if left > 0 then
+        revealTimer = true
+        C_Timer.After(left + 0.05, RevealCheck)
+    end
+end
+
+function Marker.Reveal(kind)
+    revealUntil[kind] = GetTime() + REVEAL_FOR
+    Marker.PlaceIcons()
+    ShowcaseAll()
+    if not revealTimer then
+        revealTimer = true
+        C_Timer.After(REVEAL_FOR + 0.05, RevealCheck)
+    end
+end
+
+-- After a DoT colour setting changed (or a theme of the player's): every DoT liquid takes its school's theme again.
+-- choice: only the liquids whose school shows that theme (a theme of the player's changed); setting: only those of that
+-- colour setting (it changed, or is tried). The others keep their particles. Neither: all.
+function Marker.Recolor(choice, setting)
+    Each(function(m)
+        for _, d in ipairs(m.liquids) do
+            local own = DOT_SETTING[d.themeKey or ""]
+            if d.themeKey and (not choice or ns.Core.EffectChoice(own or "") == choice)
+                and (not setting or own == setting) then
+                d.liquid:SetTheme(DotTheme(d.themeKey, m.spec.plate))
+            end
+        end
+    end)
+end
+
+-- A school's own theme by its key ("blood", "holy", "fire", "plague", "frost", "shadow", "arcane"), whatever is picked
+-- for it (the editor's Default tile).
+function Marker.DefaultTheme(key)
+    return DotTheme(key, false, true)
 end
 
 -- After an effect toggle: clear what was just switched off.

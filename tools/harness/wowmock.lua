@@ -145,6 +145,8 @@ end
 function Region:Show() setShown(self, true) end
 function Region:Hide() setShown(self, false) end
 function Region:IsShown() return self.shown end
+-- To the top of its strata (toplevel frames do so themselves when clicked).
+function Region:Raise() self.raised = (self.raised or 0) + 1 end
 function Region:SetShown(v) setShown(self, v) end
 function Region:SetScrollChild(child) self.scrollChild = child end
 function Region:EnableMouseWheel(v) self.mouseWheel = v end
@@ -421,7 +423,8 @@ local ROW_TEMPLATES = {
 }
 local TEMPLATES = { MinimalScrollBar = true, UIPanelButtonTemplate = true, UIRadioButtonTemplate = true,
                     UICheckButtonTemplate = true, MinimalSliderWithSteppersTemplate = true,
-                    ButtonFrameTemplate = true, BackdropTemplate = true, RogueComboPointTemplate = true }
+                    ButtonFrameTemplate = true, BackdropTemplate = true, RogueComboPointTemplate = true,
+                    InputBoxTemplate = true }
 -- The game's slider with steppers (Blizzard_SharedXML, MinimalSliderWithSteppersMixin): Init(value, min, max, steps),
 -- callbacks on its value changing (RegisterCallback with the mixin's Event.OnValueChanged), SetValue kept in range and
 -- calling them when the value changes, as the slider's OnValueChanged does in the client.
@@ -551,11 +554,54 @@ function __makeModel(f)
     function f:GetModelAlpha() return self.modelAlpha end
 end
 
+-- An edit box (EditBoxAPI): its text, a letter limit, and keyboard focus, one box at a time (__focus). __type(box, text)
+-- types into it as a player would (taking focus, kept to its limit), __key(box, "ENTER" or "ESCAPE") presses a key in it,
+-- running its scripts as the client does; ClearFocus runs OnEditFocusLost.
+__focus = nil
+local function makeEditBox(f)
+    f.kind2, f.text, f.maxLetters = "EditBox", "", 0
+    function f:SetText(t) assert(type(t) == "string", "EditBox:SetText(text)"); self.text = t end
+    function f:GetText() return self.text end
+    function f:SetAutoFocus(on) self.autoFocus = on end
+    function f:SetMaxLetters(n) assert(type(n) == "number", "SetMaxLetters(n)"); self.maxLetters = n end
+    function f:HasFocus() return __focus == self end
+    -- The highlighted text, from start to stop (0, 0 for none; the template highlights it all on focus).
+    function f:HighlightText(start, stop) self.highlight = { start or 0, stop or -1 } end
+    function f:SetFocus() __focus = self end
+    function f:ClearFocus()
+        if __focus ~= self then return end
+        __focus = nil
+        if self.scripts.OnEditFocusLost then self.scripts.OnEditFocusLost(self) end
+    end
+end
+function __type(box, text)
+    if __focus ~= box then
+        if __focus then __focus:ClearFocus() end
+        __focus = box
+    end
+    -- Letters, not bytes, as the client counts them.
+    if box.maxLetters > 0 then
+        local n = 0
+        for at in text:gmatch("()[^\128-\191]") do
+            n = n + 1
+            if n > box.maxLetters then text = text:sub(1, at - 1) break end
+        end
+    end
+    box.text = text
+end
+function __key(box, key)
+    local script = key == "ENTER" and "OnEnterPressed" or key == "ESCAPE" and "OnEscapePressed"
+    assert(script, "__key: ENTER or ESCAPE")
+    if box.scripts[script] then box.scripts[script](box) end
+end
+
 function CreateFrame(frameType, name, parent, template)
     assert(template == nil or ROW_TEMPLATES[template] or TEMPLATES[template], "unknown template " .. tostring(template))
+    assert(template ~= "InputBoxTemplate" or frameType == "EditBox", "InputBoxTemplate is an EditBox's")
     local f = NewRegion("Frame", parent, "BACKGROUND", 0)
     __frames[#__frames + 1] = f
     if name then _G[name], f.name = f, name end
+    if frameType == "EditBox" then makeEditBox(f) end
     if frameType == "StatusBar" then __makeStatusBar(f) end
     if frameType == "PlayerModel" then __makeModel(f) end
     if template == "BackdropTemplate" then makeBackdrop(f) end
@@ -1401,10 +1447,88 @@ C_DamageMeter = {
         return { combatSpells = rows }
     end,
 }
-function UnitAffectingCombat(unit) return unit == "player" and __combat or false end
+-- The player in combat (__combat), or another unit whose entry has fighting set.
+function UnitAffectingCombat(unit)
+    if unit == "player" then return __combat end
+    local u = other(unit)
+    return u ~= nil and u.fighting == true
+end
+
+-- Threat (Forever's UnitThreatSituation: 0 to 3, or nil off the mob's threat list; SecretWhenUnitThreatStateRestricted):
+-- the player's on a mob is that unit's entry's threat (__target.threat, __units.nameplate1.threat). __threatSecret makes
+-- every answer secret. Only the player's own situation against a mob is mocked.
+__threatSecret = false
+function UnitThreatSituation(unit, mob)
+    assert(type(unit) == "string", "UnitThreatSituation(unit [, mobUnit])")
+    assert(mob == nil or type(mob) == "string", "UnitThreatSituation: mobUnit is a unit token")
+    if unit ~= "player" or not mob then return nil end
+    local u = other(mob)
+    local status = u and u.threat
+    if status ~= nil then assert(status >= 0 and status <= 3, "a threat status is 0 to 3") end
+    if __threatSecret then return __secret(status) end
+    return status
+end
+-- In a group: __inGroup, or a raid (__inRaid). A unit in it: a party or raid member, the player while grouped, or a
+-- mob's target ("nameplate1target") when its entry has onMember set (it is attacking someone of the group).
+__inGroup = false
+function IsInGroup() return __inGroup or __inRaid end
+function UnitInParty(unit)
+    assert(type(unit) == "string", "UnitInParty(unit)")
+    if unit == "player" then return IsInGroup() end
+    if __groupUnit(unit) then return true end
+    local mob = unit:match("^(.+)target$")
+    local u = mob and other(mob)
+    return u ~= nil and u.onMember == true
+end
+function UnitInRaid(unit)
+    assert(type(unit) == "string", "UnitInRaid(unit)")
+    if __inRaid and UnitInParty(unit) then return 1 end
+    return nil
+end
+-- The player's role in a group ("TANK", "HEALER", "DAMAGER" or "NONE"), and whether the game takes them for a tank
+-- (Blizzard_SharedXML UnitUtil.lua: a tank's aura, __tankAura, or the tank role).
+__role, __tankAura = "NONE", false
+function UnitGroupRolesAssigned(unit)
+    assert(unit == nil or type(unit) == "string", "UnitGroupRolesAssigned([unit])")
+    return (unit == nil or unit == "player") and __role or "NONE"
+end
+PlayerUtil = { IsPlayerEffectivelyTank = function() return __tankAura or __role == "TANK" end }
 
 GameTooltip = NewRegion("Frame", UIParent)
 GameTooltip.shown = false
+
+-- The game's colour picker (Blizzard_ColorPickerFrame, Forever's Mainline): SetupColorPickerAndShow(info) keeps info's
+-- swatchFunc and cancelFunc and the colour it opened at (previousValues) on the frame itself, never info, sets its colour
+-- (SetColorRGB, whose OnColorSelect calls swatchFunc at once, before the player has picked anything) and shows it; it
+-- calls swatchFunc as the colour changes, and on Cancel, Escape or a mouse press anywhere outside it (its
+-- GLOBAL_MOUSE_DOWN) calls cancelFunc with previousValues and hides. __pickColor(r, g, b) drags it there,
+-- __cancelColor() presses Cancel, __clickOutsidePicker() presses the mouse elsewhere.
+ColorPickerFrame = NewRegion("Frame", UIParent)
+ColorPickerFrame.shown = false
+function ColorPickerFrame:SetupColorPickerAndShow(info)
+    assert(type(info) == "table" and type(info.r) == "number" and type(info.g) == "number" and type(info.b) == "number",
+        "SetupColorPickerAndShow(info): info.r, g and b")
+    assert(type(info.swatchFunc) == "function", "SetupColorPickerAndShow(info): info.swatchFunc")
+    self.swatchFunc, self.cancelFunc = info.swatchFunc, info.cancelFunc
+    self.previousValues = { r = info.r, g = info.g, b = info.b }
+    self.rgb = { info.r, info.g, info.b }
+    self.swatchFunc()
+    self:Show()
+end
+function ColorPickerFrame:GetColorRGB() return self.rgb[1], self.rgb[2], self.rgb[3] end
+function __pickColor(r, g, b)
+    assert(ColorPickerFrame.shown, "the colour picker is not open")
+    ColorPickerFrame.rgb = { r, g, b }
+    ColorPickerFrame.swatchFunc()
+end
+function __cancelColor()
+    local f = ColorPickerFrame
+    if f.cancelFunc then f.cancelFunc(f.previousValues) end
+    f:Hide()
+end
+function __clickOutsidePicker()
+    if ColorPickerFrame.shown then __cancelColor() end
+end
 function GameTooltip:SetOwner(owner) self.owner, self.lines = owner, {} end
 function GameTooltip:AddLine(text) self.lines[#self.lines + 1] = text end
 function GameTooltip:AddDoubleLine(left, right) self.lines[#self.lines + 1] = left .. " = " .. right end

@@ -88,7 +88,14 @@ Reported by a player: Health Bar Text Forever (github.com/Pirson-s-Addons/Health
 the target's health bar (`bar:CreateFontString`) and fades the game's to alpha 0, so under the raised liquid its text
 was hidden and the copies of the game's showed nothing. Every other FontString on a raised bar is copied too
 (`Bars.CopyOtherTexts`); seen in game with that addon: working. The kill icon is the atlas
-`UI-HUD-UnitFrame-Target-HighLevelTarget_Icon` (Forever's `TargetFrame.xml`).
+`UI-HUD-UnitFrame-Target-HighLevelTarget_Icon` (Forever's `TargetFrame.xml`). It sits in the middle of the target's
+portrait by default; the player can move it (asked for: `dotKillIconAnchor`, "PORTRAIT" or one of the nine points, its
+own point on the target frame's same point, not the portrait's as first built, and `dotKillIconX`/`dotKillIconY`, up
+to 100 px each way; `Marker.PlaceIcons`), on the real target frame and the editor's example alike. The nameplates'
+icon sits beside the plate's bar, outside it at the side or corner picked (`plateKillIconAnchor`, left by default, 7 px
+clear; CENTER over the bar), with its own offsets. The editor shows each position only while its icon is on, and a change to one (or turning the icon on) shows the icon whole on its examples for 10 s after the last change (`Marker.Reveal`: a stand-in placed as the icon is, the example's own left out meanwhile), as the icon otherwise comes only near a kill. Not yet
+seen in game: the icon moved outside the target frame's own art, and a plate's icon above or below its bar among a
+crowd of plates.
 
 ## Rogue poisons
 

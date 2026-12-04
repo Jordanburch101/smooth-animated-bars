@@ -51,6 +51,43 @@ Social page. `tools/harness/editor_shot.py` draws the editor's layout. One excep
 (the profile's `effects[barKey][effect]`, `Core.SetEffect`), a nested table the Settings API cannot hold, read by each
 bar's liquids and markers (`b.opts`, filled by `Bars.FillEffects` whenever an effect changes).
 
+A second exception, asked for: the player's own themes (the Themes tab, `Core.NewTheme`, `Core.SetTheme`,
+`Core.DeleteTheme`), kept account-wide in `SmoothAnimatedBarsDB.customThemes` rather than in a profile, as the profiles'
+colour settings name them and every character can use them. Each is a name, a base (a built-in theme whose colours are
+its own, `Themes.IsBase`: not Class Color, Faction or Prismatic, whose `Resolve` and `Colors` would override the
+player's) and four colours as hex (`Themes.CUSTOM_COLORS`). `Themes.BuildCustom` takes every other colour from those
+four, the base's particles', shade's and lightning's too, so none of its hues is left. Keys are `user:<n>`, counted up
+and never used again: a profile not cleaned since a theme was deleted can then never find another in its place.
+`LoadThemes` puts them in `Themes.list` before any profile is cleaned, as `Clean` drops a colour no theme has. They are
+not in `Themes.order`, so `GetThemes()` offers other addons the built-in ones only. Deleting one puts every colour
+setting that picked it, in every profile, back to its default (the one in use through its registered setting).
+Colour tiles are made once and painted in place (`TileLayers`, `PaintTile`): a drawer's Yours group reuses its tiles
+as themes come and go (`CustomTiles`, on `Themes.customVersion`), as the editor never frees a frame. The tab's sample
+bar is a preview with its own choice (`spot.always`, `spot.choice`). The name box is the game's `InputBoxTemplate`, as
+other addons on Forever use it.
+
+The markers' colours (asked for, the Combat tab): a registered setting for each heal look and DoT school ("default",
+its own look, or a theme key: `healHolyColor`... `dotArcaneColor`, `Core.EffectChoice` with what is tried). A first
+build listed them as 13 cards down the Combat tab between its switches; in game that was one long, hard to read scroll.
+On the user's choice of mockups (canvas "SAB Combat Tab Redesign", option A), Combat has sub-tabs (`subs`, `page.sub`:
+Markers, Threat, Mana & Rage; each item names its `sub`, and Defaults resets only the one shown), and each marker is a
+card like a bar's (`MarkerCard`: on/off, a summary, a strip of its colours) whose drawer has what it does, its options
+(`opts`), its colours two to a line (`slots`), the open one's tiles under them (`openSlot`, one at a time), or the
+shield's one colour. A slot's tiles are a bar's Colour tab (`ColourPane`, `bar.effect`), their Basics' Game Colour
+tile standing for "Its Own Look" (`HealMarker.DefaultTheme`, `Marker.DefaultTheme`). The threat demo on the examples
+runs only on the Threat sub-tab. The DoT Marker's card opens while either DoT marker is on (`marker.active`): the nameplates'
+DoTs take their colours and kill icon from it with the target's marker off, as by default (a review found them out of
+reach). A slot's tiles are made the first time it opens. A picked theme takes the look's
+behaviour (a bandage's pluses, a poison's skulls, a bleed's heartbeat and jets) in its colours (`Themes.OnTheme`), and
+other players' heals all take theirs, whatever school. Liquids keep their look's key (`themeKey`, which the skulls and
+gush go by) and are given their theme again on a change (`Marker.Recolor`, `HealMarker.Recolor`), never per frame.
+Rage Fury, Weakened Soul and Mana Build-Up keep their own looks (the user's choice). The shield takes one colour
+(`shieldColor`, `Shield.Recolor`): its gold ones recomputed in place, each as far toward white as it was from the gold
+glow, its built textures tinted again with their alphas kept, and exactly its own at the default. Not yet seen in
+game: the name box, the colour picker over the editor
+(`ColorPickerFrame:SetupColorPickerAndShow`, raised over the editor, its strata left as the game's; Forever's source shows it cancels on Cancel, Escape and any click outside it, so a colour is kept only with Okay), and the cost of every bar taking a new theme as
+the picker is dragged.
+
 Two effects are amounts, not switches (`Core.EFFECT_LEVELS`, asked for): Animation Speed (`animationSpeed`, 25 to 200%,
 `opts.speed`) scales the liquid's own clock in `Liquid:Update`, while the fill speed and lean stay in real time as the
 edge follows the game's bar; Wave Intensity (`waveIntensity`, 0 to 200%, `opts.intensity`) scales what `FrontOffset`

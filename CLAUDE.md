@@ -25,12 +25,15 @@ is for players. This file holds the rules and the traps; the rest is in `docs/`:
   marker on it (`docs/findings/dots.md`). One exception, asked for: while a bar height is not the game's (Bar Height,
   `docs/findings/taller-bars.md`), a frame of ours is drawn in place of the game's, and the game's pieces it redraws are
   faded (alpha 0) meanwhile and given their alpha back after. Nothing is ever drawn over or faded at the game's heights.
+  The game's colour picker (`ColorPickerFrame`) is a shared dialog, driven only through its own API as addons do
+  (`SetupColorPickerAndShow`, `Hide`, `Raise`; `Editor.PickColor`): never its strata, fields or scripts.
 - **Forever assets:** game files by path often fail to load there. Use `SetColorTexture` for solid fills and
   the addon's own TGAs in `SmoothAnimatedBars/Media/` (made by `tools/make_media.py`), never `Interface\...`
   game paths. Icons and atlases' files by file ID.
 - **Settings:** every setting has a control in the editor (`Editor.lua`, `FRAMES` and `TABS`); the tests check it. Every
   setting is registered with the game (`Settings.RegisterAddOnSetting`, no rows) and changed through it
-  (`Core.SetSetting`), except a bar's own effects (`Core.SetEffect`). Never register initializers into the game's
+  (`Core.SetSetting`), except a bar's own effects (`Core.SetEffect`) and the player's own themes (account-wide in
+  `customThemes`, `Core.NewTheme`; they must be in `Themes.list` before any profile is cleaned). Never register initializers into the game's
   vertical layout lists: on Forever that taints the Social page. Details: `docs/findings/editor.md`.
 - **Lua's 200 locals:** `Bars.lua`'s main chunk is at the limit; one more file-level `local` fails to load in game
   ("main function has more than 200 local variables", seen). Put new functions and constants on a table (`Bars.X`).

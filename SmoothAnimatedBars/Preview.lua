@@ -518,7 +518,7 @@ local function Bar(f, top, spec, setup)
         return bar
     end
     bar.state = ns.Bars.Preview(bar, { key = setup.key, unit = setup.unit, kind = setup.kind, token = setup.token,
-                                       frame = setup.frame, class = setup.class })
+                                       frame = setup.frame, class = setup.class, threat = setup.threat })
     return bar
 end
 
@@ -707,8 +707,9 @@ local function Frame(parent, which, as, live)
         token, powerMax, info = "MANA", 350, PowerBarColor and PowerBarColor.MANA
     end
     local key = as or which
+    -- With threat colours on (Bars.threat), a target's or focus's example shows the safe one, as its plate does.
     f.health = Bar(f, top, L.health, { key = key .. "Health", unit = side.unit, kind = "health", frame = side.frame,
-        max = which == "player" and 271 or 210, live = live })
+        max = which == "player" and 271 or 210, live = live, threat = "safe" })
     f.power = Bar(f, top, L.power, { key = key .. "Power", unit = side.unit, kind = "power", token = token,
         frame = side.frame, max = powerMax, color = info and { info.r, info.g, info.b } or { 0, 0, 1 },
         fillAtlas = which == "player" and info and info.atlas or nil, live = live })
@@ -1271,12 +1272,13 @@ end
 -- real plates.
 
 local PLATE_W, PLATE_H = 150, 13
--- name, level, unit colour, colour setting it follows ("plate" or "friend"), on/off setting, targeted, place. The
--- left column leaves room for the kill icon left of the target's bar (Marker.lua), and the whole stays centred.
+-- name, level, unit colour, colour setting it follows ("plate" or "friend"), on/off setting, targeted, place, and the
+-- threat it shows with threat colours on (Bars.threat): each enemy one of the three. The left column leaves room for
+-- the kill icon left of the target's bar (Marker.lua), and the whole stays centred.
 local PLATES = {
-    { "Defias Pillager", 18, { 1, 0, 0 }, "plate", "plateHealth", true, 40, -24 },
-    { "Defias Smuggler", 17, { 1, 0, 0 }, "plate", "plateHealth", false, 40, -70 },
-    { "Mottled Boar", 16, { 1, 1, 0 }, "plate", "plateHealth", false, 280, -24 },
+    { "Defias Pillager", 18, { 1, 0, 0 }, "plate", "plateHealth", true, 40, -24, "safe" },
+    { "Defias Smuggler", 17, { 1, 0, 0 }, "plate", "plateHealth", false, 40, -70, "warn" },
+    { "Mottled Boar", 16, { 1, 1, 0 }, "plate", "plateHealth", false, 280, -24, "danger" },
     { "Stormwind Guard", 25, { 0, 1, 0 }, "friend", "plateFriendly", false, 280, -70 },
 }
 -- Health as fractions, looped: { seconds, the target's, the second enemy's, the boar's, the guard's }.
@@ -1304,7 +1306,7 @@ local PLATE_DOTS = {
 }
 
 local function Plate(holder, top, spec)
-    local name, level, color, frame, key, targeted, x, y = unpack(spec)
+    local name, level, color, frame, key, targeted, x, y, threat = unpack(spec)
     local bar = CreateFrame("StatusBar", nil, holder)
     bar:SetSize(PLATE_W, PLATE_H)
     bar:SetPoint("TOPLEFT", x, y)
@@ -1360,7 +1362,7 @@ local function Plate(holder, top, spec)
     label:SetText(name)
 
     bar.state = ns.Bars.Preview(bar, { key = key, frame = frame, unit = frame == "friend" and "player" or "target",
-                                       kind = "health", plate = true })
+                                       kind = "health", plate = true, threat = threat })
     return bar
 end
 

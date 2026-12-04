@@ -100,6 +100,122 @@ end
 Themes.FromColor = FromColor
 
 --------------------------------------------------------------------------------
+-- The player's own themes
+--------------------------------------------------------------------------------
+
+-- Themes the player makes in the editor (Core.NewTheme), kept account-wide (SmoothAnimatedBarsDB.customThemes) and
+-- picked like any other. Each is four colours on the look of a built-in theme (its base: how it moves, its textures and
+-- particles). Keys are "user:<n>", never used twice, so a built-in theme can never take one. They are in Themes.list
+-- but not Themes.order (the built-in themes, which other addons are offered); Themes.custom lists them in the order
+-- made. Themes.customVersion counts every change, for the editor's tiles.
+Themes.custom = {}
+Themes.customVersion = 0
+-- The colours a player sets, by name: the fill at the back, the fill at the front, the front's line and glow, and the
+-- veins inside (with the sparks and particles).
+Themes.CUSTOM_COLORS = { "fillA", "fillB", "glow", "swirlA" }
+
+-- Whether a theme can be a custom one's base: a built-in one whose colours are its own. Class Color, Faction and
+-- Prismatic work theirs out (Resolve, Colors), which would override the player's.
+function Themes.IsBase(key)
+    local theme = Themes.list[key]
+    return theme ~= nil and not theme.custom and not theme.Resolve and not theme.Colors
+end
+
+-- The built-in themes a custom one can take its look from, in their order.
+function Themes.Bases()
+    local out = {}
+    for _, key in ipairs(Themes.order) do
+        if Themes.IsBase(key) then out[#out + 1] = key end
+    end
+    return out
+end
+
+-- A copy of a base's table of settings with its colours replaced (colors: field -> colour), or nil if it has none.
+local function Recolored(t, colors)
+    if type(t) ~= "table" then return nil end
+    local out = {}
+    for k, v in pairs(t) do out[k] = v end
+    for k, v in pairs(colors) do
+        if out[k] ~= nil then out[k] = v end
+    end
+    return out
+end
+
+-- The theme for a custom one's spec ({ name, base, colors = { fillA, fillB, glow, swirlA } as { r, g, b } }): the base's
+-- look in the player's colours. Every colour the base sets is taken from those four, its particles' and lightning's
+-- too, so none of the base's own hues is left (a custom theme on Fire's look in blue had orange sparks otherwise).
+function Themes.BuildCustom(spec)
+    local base = Themes.IsBase(spec.base) and Themes.list[spec.base] or Themes.list[Themes.default]
+    local c = spec.colors
+    local A, B, G, V = c.fillA, c.fillB, c.glow, c.swirlA
+    local t = {
+        name = spec.name, custom = true, base = base.key,
+        fillA = A, fillB = B, glow = G, swirlA = V,
+        tip = Mix(G, WHITE, 0.7),
+        swirlB = Mix(V, B, 0.5),
+        swirlC = Mix(V, G, 0.5),
+        deepColor = A,
+        bubble = Mix(V, WHITE, 0.6),
+        splashFrom = Mix(G, WHITE, 0.5),
+        splashTo = V,
+    }
+    t.crackle = Recolored(base.crackle, { color = G })
+    t.shade = Recolored(base.shade, { color = Scale(A, 0.25), hotColor = Mix(G, B, 0.5) })
+    if type(base.ambient) == "table" then
+        t.ambient = {}
+        for i, em in ipairs(base.ambient) do
+            t.ambient[i] = Recolored(em, { from = Mix(G, WHITE, 0.3), to = V })
+        end
+    end
+    return setmetatable(t, { __index = base })
+end
+
+-- An effect's look (the markers' changes to a theme: a bandage's pluses, a poison's skulls, a bleed's heartbeat) taken
+-- onto a theme the player picked for it (HealMarker.lua, Marker.lua): a copy of look's changes with its own colours
+-- left out (colors, its splash), and its particles in the theme's colours, as a custom theme's are (BuildCustom), beside
+-- the theme's own (a review found Frost's snow lost on a bleed: the look's list hid the theme's). Its behaviour stays:
+-- what it throws and how it moves.
+function Themes.OnTheme(look, theme)
+    local out = {}
+    for field, value in pairs(look or {}) do
+        if field ~= "colors" and field ~= "splashFrom" and field ~= "splashTo" then out[field] = value end
+    end
+    if type(out.ambient) == "table" then
+        local both = {}
+        if type(theme.ambient) == "table" then
+            for _, em in ipairs(theme.ambient) do both[#both + 1] = em end
+        end
+        for _, em in ipairs(out.ambient) do
+            both[#both + 1] = Recolored(em, { from = Mix(theme.glow, WHITE, 0.3), to = theme.swirlA })
+        end
+        out.ambient = both
+    end
+    return out
+end
+
+-- Puts a custom theme in (or replaces it), built from its spec.
+function Themes.SetCustom(key, spec)
+    local theme = Themes.BuildCustom(spec)
+    theme.key = key
+    if not Themes.list[key] then Themes.custom[#Themes.custom + 1] = key end
+    Themes.list[key] = theme
+    Themes.customVersion = Themes.customVersion + 1
+    return theme
+end
+
+function Themes.RemoveCustom(key)
+    if not (Themes.list[key] and Themes.list[key].custom) then return end
+    Themes.list[key] = nil
+    for i, k in ipairs(Themes.custom) do
+        if k == key then
+            table.remove(Themes.custom, i)
+            break
+        end
+    end
+    Themes.customVersion = Themes.customVersion + 1
+end
+
+--------------------------------------------------------------------------------
 -- Default
 --------------------------------------------------------------------------------
 

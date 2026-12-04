@@ -15,6 +15,7 @@ only in the mock); keep that line up to date when something is tried. The rules 
 | [languages.md](languages.md) | Reading spell text in every client language, and how it was checked |
 | [heals.md](heals.md) | The game's heal prediction, other players' heals, heals on party and raid members, the heal liquid's seam |
 | [shield.md](shield.md) | Power Word: Shield's absorb and how its look was found, Weakened Soul |
+| [threat.md](threat.md) | Threat Colours: what threat Forever lets an addon read, the states by role, when they change |
 | [power.md](power.md) | The five-second rule's build-up and the Rage Fury (curves on secret power) |
 | [other-addons.md](other-addons.md) | Bars other addons hand over (`AddBar`), faded frames, aura timers, the adaptors |
 | [taller-bars.md](taller-bars.md) | Bar Height: slicing the frame art, masks, segments, icons, texts and glows carried over |

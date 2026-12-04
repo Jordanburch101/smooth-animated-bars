@@ -4,6 +4,27 @@ Player-facing notes for each release. Write for players: what they can now
 do or see, and what was broken and now works. Leave out internal changes.
 Sections are `### New` and `### Fixed`; skip one that would be empty.
 
+## 1.15.0
+
+### New
+- **Themes of your own** (Themes tab): pick four colours and the theme
+  whose look it takes, name it, and use it on any bar. Your themes are kept
+  for every character, under Yours in each bar's colours, where + starts a
+  new one from the theme that bar shows.
+- **Marker colours** (Combat > Markers): your Holy and Nature heals, bandages,
+  food, drink and other players' heals, and your DoTs by school (bleeds,
+  poisons, Shadow, Fire, Frost, Arcane and Holy), can each take any theme,
+  your own too, keeping what they do: bandages still throw up pluses, poisons
+  skulls, and bleeds still beat. The shield can take a colour of yours.
+- **Threat colours** (Combat > Threat): enemy nameplates', and your target's,
+  focus's and target of target's, health in your own colours for Safe,
+  Warning and Danger, from a tank's view or a damage dealer's (Auto, Tank or
+  DPS & Healer). They show in a group or with a pet out. Off to start with.
+- **Move the kill icon** (Combat > Markers, DoT Marker): keep it on your
+  target's portrait or pin it to any corner, edge or the middle of the
+  target frame, and put the nameplates' one on any side of the plate, each
+  with an X and Y offset.
+
 ## 1.14.3
 
 ### Fixed

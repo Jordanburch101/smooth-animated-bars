@@ -111,9 +111,22 @@ local HEAL_THEMES = {
     } },
 }
 
--- A heal liquid's theme by key: the unit frames' version of its base theme (Bars.Theme), with its changes.
-local function HealTheme(key)
+-- Each heal look's colour setting: "default" for the look above, or a theme the player picked (Core.EffectChoice).
+local HEAL_SETTING = { holy = "healHolyColor", nature = "healNatureColor", bandage = "healBandageColor",
+                       honey = "healFoodColor", nagrand = "healDrinkColor", others = "healOthersColor" }
+
+-- A heal liquid's theme by key: the unit frames' version of its base theme (Bars.Theme), with its changes. others:
+-- other players' liquid, which takes the Others' Heals colour whatever its look; own: the look as it is, whatever is
+-- picked (the editor's Default tile). With a theme picked, the look's behaviour (a bandage's pluses) goes onto it in its
+-- colours (Themes.OnTheme).
+local function HealTheme(key, others, own)
     local look = HEAL_THEMES[key]
+    local setting = others and "healOthersColor" or HEAL_SETTING[key]
+    local choice = not own and setting and ns.Core.EffectChoice(setting)
+    if choice and choice ~= "default" and ns.Themes.list[choice] then
+        local theme = ns.Bars.Theme(choice)
+        return setmetatable(ns.Themes.OnTheme(look and look.extra, theme), { __index = theme })
+    end
     if not look then return ns.Bars.Theme(key) end
     local t = setmetatable({}, { __index = ns.Bars.Theme(look.base) })
     for _, changes in ipairs({ look.over or {}, look.extra or {} }) do
@@ -432,7 +445,7 @@ local function New(spec)
         m.others = Make(last, last, spec.raid and OTHERS_RAID_LAYERS or OTHERS_LAYERS)
         m.others.others = true
         m.others.themeKey = OTHERS_THEME
-        m.others.liquid:SetTheme(HealTheme(OTHERS_THEME))
+        m.others.liquid:SetTheme(HealTheme(OTHERS_THEME, true))
     end
 
     -- The seams, made after the pools so they lie above them. Each is a bar wide, ending on the edge its liquid
@@ -746,7 +759,7 @@ local function Refresh(m)
         if not key and (othersNow or not others.pool:IsShown()) then key = OTHERS_THEME end
         if key and key ~= others.themeKey then
             others.themeKey = key
-            others.liquid:SetTheme(HealTheme(key))
+            others.liquid:SetTheme(HealTheme(key, true))
         end
         if othersWanted and not others.pool:IsShown() then
             others.pool:Show()
@@ -1271,6 +1284,30 @@ end
 function HealMarker.Landed(m)
     m.landed = true
     m.since = REFRESH_EVERY
+end
+
+-- After a heal colour setting changed (or a theme of the player's): every heal liquid takes its look's theme again.
+-- choice: only the liquids that show that theme (a theme of the player's changed); only: only those of that colour
+-- setting (it changed, or is tried). The others keep their particles. Neither: all.
+function HealMarker.Recolor(choice, only)
+    local function Shows(setting)
+        if only and setting ~= only then return false end
+        return not choice or ns.Core.EffectChoice(setting or "") == choice
+    end
+    Each(function(m)
+        for _, d in ipairs(m.liquids) do
+            if d.themeKey and Shows(HEAL_SETTING[d.themeKey]) then d.liquid:SetTheme(HealTheme(d.themeKey)) end
+        end
+        if m.others and m.others.themeKey and Shows("healOthersColor") then
+            m.others.liquid:SetTheme(HealTheme(m.others.themeKey, true))
+        end
+    end)
+end
+
+-- A heal look's own theme, whatever is picked for it (the editor's Default tile): "holy", "nature", "bandage",
+-- "honey" (food), "nagrand" (drink) or "others".
+function HealMarker.DefaultTheme(look)
+    return HealTheme(look, look == OTHERS_THEME, true)
 end
 
 -- After an effect toggle: clear what was just switched off.

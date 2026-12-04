@@ -32,6 +32,8 @@ CLOSED = "closed" in ARGS
 ARGS = [a for a in ARGS if a != "closed"]
 SETTINGS = dict(a.split("=", 1) for a in ARGS if "=" in a)
 SECTIONS = [a for a in ARGS if "=" not in a]
+# A section's extra parts after its name (combat:threat), by its name.
+SECTIONS_RAW = {a.split(":")[0]: a.split(":")[1:] for a in SECTIONS}
 K = 2
 # Game files by ID that are drawn flat: their brightness (the tooltip border's line is a light grey, its background
 # near white), times the vertex colour.
@@ -49,9 +51,15 @@ FONTS = {
 
 lua = LuaRuntime(unpack_returned_tuples=True)
 lua.execute(open(os.path.join(HERE, "wowmock.lua"), encoding="utf-8").read())
-# Two other characters with settings of their own, so the Profiles tab has something to copy from.
+# Two other characters with settings of their own, so the Profiles tab has something to copy from, and two themes of
+# the player's, for the Themes tab and the drawers' Yours.
 lua.execute("SmoothAnimatedBarsDB = { setupDone = true, profiles = { ['Alt - Mockrealm'] = {}, "
-            "['Healer - Mockrealm'] = {} }, ownSettings = { ['Alt - Mockrealm'] = true, ['Healer - Mockrealm'] = true } }")
+            "['Healer - Mockrealm'] = {} }, ownSettings = { ['Alt - Mockrealm'] = true, ['Healer - Mockrealm'] = true }, "
+            "customThemes = { next = 3, list = { "
+            "{ key = 'user:1', name = 'Tank Blue', base = 'fire', colors = { fillA = '001040', fillB = '2060FF', "
+            "glow = '80C0FF', swirlA = '4090FF' } }, "
+            "{ key = 'user:2', name = 'Rose Gold', base = 'holy', colors = { fillA = '602030', fillB = 'F0A080', "
+            "glow = 'FFD0A0', swirlA = 'FFB0C0' } } } } }")
 G = lua.globals()
 G["__ns"] = G["__loadAddon"](ADDON, "SmoothAnimatedBars")
 lua.execute("__fire('ADDON_LOADED', 'SmoothAnimatedBars'); __fire('PLAYER_ENTERING_WORLD', true, false)")
@@ -185,15 +193,30 @@ def shot(section, path):
                 sys.exit(f"no setup step {step!r}")  # rather than Finish and a blank image
             lua.execute("local n = __ns.Wizard.State().ui.next; n.scripts.OnClick(n)")
     else:
-        # <frame>:fx draws the frame with its first card's Effects tab open.
-        section, fx = section.split(":", 1)[0], section.endswith(":fx")
+        # <frame>:fx draws the frame with its first card's Effects tab open; <section>:end its inspector scrolled to the
+        # bottom (the mock does not move a scroll child, so the list is anchored up by the scroll range for the shot).
+        section, fx, end = section.split(":", 1)[0], section.endswith(":fx"), section.endswith(":end")
+        # combat:<sub>[:<marker>.<slot>] opens Combat at a sub-tab, with that marker's card and colour open
+        # (combat:markers:2.4, the Heal Marker's Food).
+        parts = SECTIONS_RAW.get(section, [])
         lua.execute(f"__ns.Editor.Open('{section}')")
+        if len(parts) > 0 and parts[0] not in ("fx", "end"):
+            lua.execute(f"local p = __ns.Editor.State().ui.pages.{section}; p.sub = '{parts[0]}'; __ns.Editor.Refresh()")
+        if len(parts) > 1 and "." in parts[1]:
+            m, slot = parts[1].split(".")
+            lua.execute(f"local p = __ns.Editor.State().ui.pages.{section}; local c = p.markers[{m}]; "
+                        f"p.openMarker = c.marker; c.openSlot = c.marker.slots[{slot}]; __ns.Editor.Refresh()")
         if fx:
             lua.execute("local p = __ns.Editor.State().ui.pages[__ns.Editor.State().section]; "
                         "p.pane = 'effects'; __ns.Editor.Refresh()")
         if CLOSED:
             lua.execute("local p = __ns.Editor.State().ui.pages[__ns.Editor.State().section]; "
                         "p.open = nil; __ns.Editor.Refresh()")
+        if end:
+            lua.execute("local ui = __ns.Editor.State().ui; local s = ui.scroll; "
+                        "local _, _, _, h = __absRect(s, {}); "
+                        "local range = math.max(0, ui.list:GetHeight() - h); "
+                        "ui.list:ClearAllPoints(); ui.list:SetPoint('TOPLEFT', s, 'TOPLEFT', 0, range)")
     run(1.5)
     items = lua.eval(f"__shot({window})")
     root = lua.eval(window)

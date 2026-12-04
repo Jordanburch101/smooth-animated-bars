@@ -906,6 +906,7 @@ end
 -- After the shield setting changes, and at login.
 function Shield.Apply()
     local live = ns.Core.Get("shield") and true or false
+    Shield.Recolor() -- before a shield is built, so it is built in the colour picked
     if live and not player then
         local bar = ns.Bars.Find("playerHealth")
         if type(bar) == "table" and bar.GetStatusBarTexture then
@@ -940,6 +941,47 @@ end
 
 -- After an effect toggle: nothing of the shield follows the liquid's effects.
 function Shield.ApplyOptions() end
+
+-- The shield's colour (shieldColor, asked for): its gold colours, each in place (particles hold them by reference), as
+-- the picked colour taken as far toward white as the gold one is from the glow (the core near white, the sheen the
+-- colour itself), the glass left dark. At the default the gold ones exactly as they were. Every shield built is tinted
+-- again, its alphas kept (a texture has one alpha, SetVertexColor's fourth value).
+local SHIELD_COLORS = { CORE, GLOW, SHEEN, RAY, STRAND, MOTE, SPARK }
+local OWN_COLORS = {}
+for i, c in ipairs(SHIELD_COLORS) do OWN_COLORS[i] = { c[1], c[2], c[3] } end
+
+local function Retint(t, c)
+    t:SetVertexColor(c[1], c[2], c[3], t:GetAlpha())
+end
+
+local function RetintShield(m)
+    for _, t in ipairs({ m.sheen, m.halo, m.rimFlare, m.whiten }) do Retint(t, t == m.sheen and SHEEN or GLOW) end
+    for _, t in ipairs({ m.rim, m.crackle, m.cracks, m.wave }) do Retint(t, CORE) end
+    Retint(m.strandsA, STRAND)
+    Retint(m.strandsB, STRAND)
+    for _, r in ipairs(m.rays) do Retint(r.tex, RAY) end
+    for _, b in ipairs(m.beams) do Retint(b.tex, RAY) end
+    local s = SHEEN
+    m.near:SetGradient("HORIZONTAL", CreateColor(s[1], s[2], s[3], 0), CreateColor(s[1], s[2], s[3], 0.55))
+    m.spill:SetGradient("HORIZONTAL", CreateColor(s[1], s[2], s[3], 0), CreateColor(s[1], s[2], s[3], SPILL_ALPHA))
+    m.spillOut:SetGradient("HORIZONTAL", CreateColor(s[1], s[2], s[3], SPILL_ALPHA), CreateColor(s[1], s[2], s[3], 0))
+end
+
+function Shield.Recolor()
+    local hex = ns.Core.Get("shieldColor")
+    local c = type(hex) == "string" and hex:upper() ~= ns.Core.Defaults().shieldColor and ns.Bars.raid.Hex(hex)
+    local glowB = OWN_COLORS[2][3]
+    for i, target in ipairs(SHIELD_COLORS) do
+        local own = OWN_COLORS[i]
+        if c then
+            local w = math.max(0, math.min(1, (own[3] - glowB) / (1 - glowB)))
+            for k = 1, 3 do target[k] = c[k] + (1 - c[k]) * w end
+        else
+            target[1], target[2], target[3] = own[1], own[2], own[3]
+        end
+    end
+    for _, m in pairs(shields) do RetintShield(m) end
+end
 
 -- For the tests: the shield on the player frame (nil until built).
 function Shield.State()

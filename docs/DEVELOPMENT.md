@@ -37,8 +37,10 @@ tools/venv/Scripts/python tools/harness/preview.py SmoothAnimatedBars preview he
 
 `preview.py` takes any setting as `key=value`, and `power=` for the power type (0 mana, 1 rage, 3 energy).
 
-`editor_shot.py` draws the editor window at each frame and tab (or the ones named; `closed` closes the bar drawers)
-to check its layout:
+`editor_shot.py` draws the editor window at each frame and tab (or the ones named; `closed` closes the bar drawers;
+`<section>:end` scrolls the inspector to its bottom; settings as `key=value`) to check its layout. Its saved settings
+have two other characters' profiles and two themes of the player's, so the Profiles and Themes tabs have something on
+them:
 
 ```powershell
 cd tools/harness; ../venv/Scripts/python editor_shot.py ../../SmoothAnimatedBars shots player plates effects

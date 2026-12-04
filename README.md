@@ -21,6 +21,10 @@ login lets you pick a look, or skip it.
 - **Follows the fight:** the liquid moves to wherever the game's bar is, and stirs with every hit, heal and tick.
 - **25 themes:** the game's colours, Class Color, Fire, Frost, Arcane, Shadow, Void and more. Each frame's health and
   power can have its own.
+- **Themes of your own:** pick four colours and the theme whose look it takes, then use it on any bar, on every
+  character.
+- **Threat colours (optional):** enemy nameplates and your target's health in your own colours for safe, warning and
+  danger, from a tank's view or a damage dealer's.
 - **Effects you control:** waves, swirl, bubbles, sparkles, theme particles and lightning can each be turned off, for
   every bar or just one.
 - **Your DoTs on the target (optional):** your damage over time eats into your target's health as liquid, and a skull
@@ -78,6 +82,11 @@ Turn them on in the setup or under Nameplates in the editor. Enemy and friendly 
 - **Your DoTs on nameplates:** every mob with your DoTs shows them, even after you change target, with a skull beside
   its plate when they will kill it (Kill Icon on Nameplates).
 - **Health numbers** turned on in the game's nameplate settings show over the liquid.
+- **Threat colours** (Combat tab, off to start with): each enemy's health in your colour for how its threat stands
+  with you. As a tank: Safe while you hold it, Warning when someone is about to pull it off you, Danger once it is on
+  someone else. Otherwise: Safe while it is not on you, Warning when you are about to pull it, Danger once you have.
+  Auto takes a tank's view in a tank's stance, form or group role; or pick Tank or DPS & Healer. They show in a group,
+  or with a pet out, and can go on your target, focus and target of target too.
 
 ## Party frames
 
@@ -246,11 +255,23 @@ bar's.
   Kill Icon. Grey When Tagged by Others (also under Target).
 - **Effects tab:** Liquid Waves, Magic Swirl, Bubbles, Sparkles, Theme Particles and Lightning, for every bar. A bar
   can have its own on its Effects tab. Animation Frame Rate: how often a moving liquid redraws (60 by default).
-- **Combat tab:** DoT Marker and its Kill Icon, Heal Marker (play Healing to see it), Mana Regen Build-Up and Rage
-  Fury.
+- **Themes tab:** themes of your own. New Theme (or the + tile under Yours in a bar's colours, which starts from the
+  theme that bar shows, or Amethyst on Game Colour or Class Color), then its name, the theme whose look it takes (how it moves, its swirl and particles), and four
+  colours: the fill at the back and at the front, the glow, and the swirl and sparks. Every bar showing it changes as
+  you do. They are kept for every character, and show under Yours in every bar's colours.
+- **Combat tab**, in three parts:
+  - **Markers:** a card each for the DoT Marker, the Heal Marker (play Healing to see it) and the Shield, like a
+    bar's: on or off, what it shows, and a strip of its colours. Open one for its options (the DoT Marker's Kill Icon
+    on your target and on nameplates, and where each sits: on the portrait or a point of the target frame, or which
+    side of a nameplate's bar, with an X and Y offset; each shows while its icon is on) and its colours: the DoTs by school (bleeds, poisons, Shadow, Fire, Frost, Arcane, Holy), the heals by kind (Holy,
+    Nature, bandages, food, drink, other players'), and the shield's one colour. Click a colour to pick any theme for
+    it, your own too; each starts on its own look, and the marker keeps what it does (bandages' pluses, poisons'
+    skulls, a bleed's heartbeat). Weakened Soul is under them.
+  - **Threat:** Threat Colours on Nameplates and on Your Target, whose view they take, and their three colours.
+  - **Mana & Rage:** Mana Regen Build-Up and Rage Fury.
 - **Other Addons tab:** Other Addons' Bars (on to start with), and Your Colours on Their Bars (off to start with),
   which puts your colours on their bars instead of theirs, Game Colour meaning the game's own.
-- **Defaults** resets what's shown. **Run Setup** runs the setup again, and **What's New** shows recent changes.
+- **Defaults** resets what's shown (on the Combat tab, only the part shown). **Run Setup** runs the setup again, and **What's New** shows recent changes.
 
 The setup has eight quick steps: which bars you want, your colours, your target's, your party's, raid frames, how
 lively the liquid is, your DoTs, and nameplates, each shown on example frames. Skip leaves everything as it was.
