@@ -7,9 +7,7 @@ Sections are `### New` and `### Fixed`; skip one that would be empty.
 ## 1.16.1
 
 ### Fixed
-- The Nameplates page had no way to move the nameplates' kill icon, only
-  to turn it on or off: its position is now right under Kill Icon on
-  Nameplates, as well as on Combat > Markers.
+- Fixed an issue with the nameplates' kill icon not moving.
 - What's New and the editor now say who made Smooth Animated Bars, with a
   link to support it on Patreon: click it to copy the address.
 
