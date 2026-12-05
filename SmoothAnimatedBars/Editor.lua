@@ -2411,6 +2411,9 @@ local function Build()
     ui.close:SetPoint("BOTTOMRIGHT", -14, 16)
     ui.defaults = Button(frame, "Defaults", 100, Defaults)
     ui.defaults:SetPoint("RIGHT", ui.close, "LEFT", -8, 0)
+    -- The credit, as Road to Sixty's: in the bottom bar's free middle, beside the buttons.
+    ui.credit = Font(frame, "GameFontDisableSmall", "Made by Hotdoghands  \194\183  patreon.com/Hotdoghands", "RIGHT")
+    ui.credit:SetPoint("RIGHT", ui.defaults, "LEFT", -16, 0)
 end
 
 -- Opens the editor at a frame ("player", "party"...) or a tab ("effects", "combat", "addons"), else where it was left.

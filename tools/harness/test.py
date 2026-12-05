@@ -1883,6 +1883,10 @@ check(ct.eval("__ns.Editor.State().section") == "themes" and key == "user:3"
       f"+ copies what the bar shows (one of the player's) into a new theme, its name a copy's within the limit, and "
       f"opens it on the Themes tab ({key})")
 check(not ct.eval("__ns.Editor.State().ui.defaults.shown"), "the Themes tab has no Defaults")
+check("patreon.com/Hotdoghands" in ct.eval("__ns.Editor.State().ui.credit.text")
+      and ct.eval("__ns.Editor.State().ui.credit.shown") is not False
+      and ct.eval("__ns.Editor.State().ui.credit.points.RIGHT.rel == __ns.Editor.State().ui.defaults"),
+      "the credit and the Patreon in the bottom bar, beside the buttons, on every tab")
 TP = "__ns.Editor.State().ui.pages.themes.themes"
 check(ct.eval(f"{TP}.chips[3].picked") is True and ct.eval(f"{TP}.chips[3].text.text") == "Tankcffff0000 Blue Copy"[:24],
       "a chip for each theme, the new one picked")
