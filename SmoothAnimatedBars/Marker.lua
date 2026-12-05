@@ -825,9 +825,18 @@ end
 --------------------------------------------------------------------------------
 -- The game hands each plate's health bar from mob to mob (Bars.lua), so a marker is built per bar, the first time
 -- the mob on it carries the player's DoTs, and follows whichever mob the bar shows. Dots.lua keeps DoTs per mob, so
--- a mob dotted and then left keeps its marker on its plate.
+-- a mob dotted and then left keeps its marker on its plate. Other addons' plates handed over with their token
+-- (Bars.ExternalPlates) are matched the same way.
 
 local plateMarkers = {} -- plate health bar -> marker
+local externalMarkers = {} -- other addon's target bar -> marker (below)
+
+-- Whether a DoT marker lies on another addon's bar: it may have a target's and a plate's (handed over as one, then
+-- the other), which share its liquid's raise (Bars.SetOver).
+local function OverOn(bar)
+    local t, p = externalMarkers[bar], plateMarkers[bar]
+    return (t and t.live) or (p and p.spec.external and p.live) or false
+end
 local RaisePlateMarker   -- below
 local platesLive = false
 local plateErr          -- an error in matching markers to plates turns them off until a reload
@@ -844,42 +853,74 @@ local function PlateThere(spec)
     return not (ok and not Secret(dead) and dead)
 end
 
+-- Another addon's nameplate (handed over with its token, SmoothAnimatedBars.AddBar; FlareUI's) gets the same marker,
+-- as its target bar does: at the liquid's level, the liquid a level above it (Bars.SetOver, External.Raise), its mask,
+-- and no kill icon (what the addon puts beside its plate is its own). Hidden while it fills from the right.
 local function NewPlateMarker(bar)
-    -- The plate's own liquid's mask (Bars.lua), so the DoT liquids keep to the bar's cut corners too.
-    local spec = { bar = bar, iconHost = bar, plate = true, mask = ns.Bars.PlateMask(bar) }
-    spec.visible = function() return PlateThere(spec) end
+    local external = ns.Bars.External(bar) ~= nil
+    local spec = { bar = bar, iconHost = bar, plate = true, external = external or nil }
+    if external then
+        spec.mask = select(4, ns.Bars.External(bar))
+        spec.up = function() return (select(3, ns.Bars.External(bar))) or 1 end
+    else
+        -- The plate's own liquid's mask (Bars.lua), so the DoT liquids keep to the bar's cut corners too.
+        spec.mask = ns.Bars.PlateMask(bar)
+    end
+    spec.visible = function()
+        if external then
+            local unit, _, _, _, mirror = ns.Bars.External(bar)
+            if unit ~= spec.token or mirror or not ns.Bars.IsLive(bar) then return false end
+        end
+        return PlateThere(spec)
+    end
     spec.source = function()
         local total, list = ns.Dots.Unit(spec.token)
-        local _, max = bar:GetMinMaxValues()
+        local max
+        if external then
+            max = UnitHealthMax(spec.token) -- the addon's bar may hold a percentage
+        else
+            max = select(2, bar:GetMinMaxValues())
+        end
         return max, UnitHealth(spec.token), total, list
     end
     local m = New(spec)
     plateMarkers[bar] = m
-    RaisePlateMarker(m)
+    if external then
+        m.hasIcon = false
+        RaiseExternal(m)
+    else
+        RaisePlateMarker(m)
+    end
     return m
 end
 
--- Matches the markers to the plates showing the liquid, every REFRESH_EVERY.
+-- Matches the markers to the plates showing the liquid, ours and other addons', every REFRESH_EVERY.
 local function SyncPlates(dt)
     plateSince = plateSince + dt
     if plateSince < REFRESH_EVERY then return end
     plateSince = 0
-    local live = platesLive and ns.Bars.Plates() or {}
-    local tokenOn = {}
-    for token, bar in pairs(live) do tokenOn[bar] = token end
+    local tokenOn = platesLive and ns.Bars.ExternalPlates() or {}
+    if platesLive then
+        for token, bar in pairs(ns.Bars.Plates()) do tokenOn[bar] = token end
+    end
     for bar, m in pairs(plateMarkers) do
         local token = tokenOn[bar]
         if token ~= m.spec.token then
             Hide(m) -- another mob on this bar now, or none
             m.spec.token, m.value = token, 0
         end
-        m.live = token ~= nil
+        local live = token ~= nil
+        local changed = live ~= m.live
+        m.live = live
+        -- Another addon's plate: its liquid a level above the marker while it has one.
+        if m.spec.external and changed then ns.Bars.SetOver(bar, OverOn(bar)) end
     end
-    for token, bar in pairs(live) do
+    for bar, token in pairs(tokenOn) do
         if not plateMarkers[bar] and ns.Dots.Unit(token) > 0 then
             local m = NewPlateMarker(bar)
             m.spec.token, m.live = token, true
             m.since = REFRESH_EVERY
+            if m.spec.external then ns.Bars.SetOver(bar, true) end
         end
     end
 end
@@ -889,8 +930,6 @@ end
 -- icon: where the addon puts its portrait is its own. At the level the addon asked for its liquid, which then goes a
 -- level above it (Bars.lua, External.Raise, Bars.SetOver), as on the target frame. Hidden while the bar shows another
 -- unit or fills from the right.
-local externalMarkers = {} -- other addon's bar -> marker
-
 RaiseExternal = function(m)
     local up = m.spec.up()
     local ok, level = pcall(m.bar.GetFrameLevel, m.bar)
@@ -949,7 +988,11 @@ local function OnUpdate(_, elapsed)
         local ok, err = pcall(SyncPlates, dt)
         if not ok then
             plateErr = tostring(err)
-            for _, m in pairs(plateMarkers) do m.live = false; pcall(Hide, m) end
+            for _, m in pairs(plateMarkers) do
+                m.live = false
+                pcall(Hide, m)
+                if m.spec.external then pcall(ns.Bars.SetOver, m.bar, OverOn(m.bar)) end
+            end
             ns.Core.Print("Error in the DoT marker on nameplates, which is off until a reload: " .. plateErr)
         end
     end
@@ -1047,9 +1090,13 @@ function Marker.Apply()
         if m.showing then Marker.ShowcaseAll() break end
     end
     -- The health liquid a level above each marker (Bars.SetOver), so its front always lies over the DoT liquids. A
-    -- nameplate's is raised over its marker already (RaisePlateMarker).
+    -- nameplate's is raised over its marker already (RaisePlateMarker); another addon's is not.
     Each(function(m)
-        if not m.spec.plate then ns.Bars.SetOver(m.bar, m.live) end
+        if m.spec.external then
+            ns.Bars.SetOver(m.bar, OverOn(m.bar)) -- a target's and a plate's marker may share the bar
+        elseif not m.spec.plate then
+            ns.Bars.SetOver(m.bar, m.live)
+        end
     end)
     if any and not driver then
         driver = CreateFrame("Frame")

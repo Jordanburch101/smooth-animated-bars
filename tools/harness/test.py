@@ -6386,7 +6386,7 @@ ex.execute("""
     end
     __ufHealth, __ufPower, __ufParty = __ufBar(180, 24), __ufBar(180, 12), __ufBar(120, 16)
 """)
-check(ex.eval("type(SmoothAnimatedBars) == 'table' and SmoothAnimatedBars.apiVersion == 1 "
+check(ex.eval("type(SmoothAnimatedBars) == 'table' and SmoothAnimatedBars.apiVersion == 2 "
               "and type(SmoothAnimatedBars.AddBar) == 'function'"), "a global table for other addons, with a version")
 check(ex.eval("__ns.Core.db.externalBars") is True, "allowed by default")
 taken = ex.eval("SmoothAnimatedBars.AddBar(__ufHealth, 'player', 'health')")
@@ -6557,7 +6557,10 @@ check(ex.eval("SmoothAnimatedBars.AddBar(PlayerFrame.healthbar, 'player', 'healt
           end
           return n
       end)()""") == 1, "one of our own bars (the game's player health) is declined: no second liquid")
-check(ex.eval("SmoothAnimatedBars.AddBar(__ufBar(100, 10), 'nameplate3', 'health')") is False, "a nameplate unit is declined")
+check(ex.eval("SmoothAnimatedBars.AddBar(__ufBar(100, 10), 'nameplate3', 'power')") is False
+      and ex.eval("SmoothAnimatedBars.AddBar(__ufBar(100, 10), 'nameplate', 'health')") is False
+      and ex.eval("__ns.Bars.Declined(__ufBar(100, 10), 'nameplate3', 'power')") is True,
+      "a nameplate's power is declined, and a unit that is no plate's token (before the settings have loaded too)")
 ex.execute("__turning = __ufBar(120, 14); SmoothAnimatedBars.AddBar(__turning, 'target', 'health')")
 run(ex, 0.3)
 ex.execute("__turning:SetOrientation('VERTICAL')")
@@ -6735,6 +6738,169 @@ ed.execute("__target = { guid = 'Creature-0-1-2-3-300-0002', name = 'Kobold' }; 
 run(ed, 0.5)
 check(not ed.eval("__em().clip.shown"), "a new target without DoTs: hidden")
 check(not any("Error in" in m for m in chat(ed)), "no errors")
+
+# Nameplates of another addon's own (FlareUI's, asked for), handed over with their tokens: the plates' DoT marker on
+# each, not only on the target's.
+fp = session("{ setupDone = true, dots = false, heals = false, manaBuild = false, plateHealth = true, plateDots = true }")
+fp.execute("""
+    __spells[172] = { 'Corruption', 'Corrupts the target, causing 90 Shadow damage over 18 sec.' }
+    function __cast(id, guid)
+        __fire('UNIT_SPELLCAST_SENT', 'player', __target and __target.name or '', guid, id)
+        __fire('UNIT_SPELLCAST_SUCCEEDED', 'player', guid, id)
+    end
+    function __aim(t) __target = t; __fire('PLAYER_TARGET_CHANGED') end
+    BOAR = { guid = 'Creature-0-1-2-3-299-0001', name = 'Mottled Boar', reaction = 2 }
+    WOLF = { guid = 'Creature-0-1-2-3-525-0002', name = 'Prowler', reaction = 2 }
+    KOBOLD = { guid = 'Creature-0-1-2-3-99-0003', name = 'Kobold', reaction = 2 }
+    function __fpBar()
+        local b = CreateFrame("StatusBar", nil, UIParent)
+        b.w, b.h, b.level = 120, 10, 6
+        b:SetStatusBarTexture(b:CreateTexture(nil, "ARTWORK"))
+        b:SetMinMaxValues(0, 100); b:SetValue(80)  -- a percentage, as an addon's bar may hold
+        b:SetStatusBarColor(0.9, 0.1, 0.1)
+        return b
+    end
+    -- The game's plates, faded by the addon as FlareUI fades them, and its own plates on the same tokens.
+    __fp = {}
+    for i, mob in ipairs({ BOAR, WOLF, KOBOLD }) do
+        local token = 'nameplate' .. i
+        __showPlate(token, mob)
+        __plates[token].UnitFrame:SetAlpha(0)
+        __fp[i] = __fpBar()
+        __fp[i].taken = SmoothAnimatedBars.AddBar(__fp[i], token, 'health', { name = 'FlareUI', level = 1 })
+    end
+    function __fm(i) return (select(3, __ns.Marker.State()))[__fp[i]] end
+""")
+run(fp, 0.5)
+check(fp.eval("__fp[1].taken and __fp[2].taken and __fp[3].taken")
+      and fp.eval("(select(2, __liquid(__fp[1])))") > 0 and fp.eval("__fp[1].fill.alpha") == 0,
+      "another addon's nameplates are taken with their tokens and get the liquid")
+fp.execute("__aim(BOAR); __cast(172, 'Cast-1'); __aim(WOLF); __cast(172, 'Cast-2'); __aim(nil)")
+run(fp, 1)
+check(fp.eval("__fm(1) ~= nil and __fm(1).clip.shown") and fp.eval("__fm(2) ~= nil and __fm(2).clip.shown")
+      and fp.eval("__fm(1).liquids[1].themeKey") == "shadow" and fp.eval("__fm(1).liquids[1].value") == 90,
+      "your DoTs on every one of their plates (not only your target's, as reported): Corruption on the boar's and the "
+      "wolf's, with no target at all")
+check(fp.eval("__fm(3) == nil or not __fm(3).clip.shown"), "a mob without your DoTs: no marker on its plate")
+check(fp.eval("issecretvalue(__fm(1).liquids[1].run.max)"),
+      "measured against the mob's real health, not the bar's percentage")
+check(fp.eval("__fm(1).clip.level") == 7 and fp.eval("(select(2, __ours(__fp[1]))).level") == 8
+      and not fp.eval("__fm(1).window.shown"),
+      "at the level the addon asked for, the plate's liquid a level above it, and no kill icon (beside the plate is the "
+      "addon's own)")
+check(fp.eval("""(function()
+    local _, _, mover = __ours(__fp[1])
+    local a = mover.points.TOPRIGHT
+    return a and a.rel == __fm(1).endFill and a.relPoint == "TOPLEFT"
+end)()"""), "the plate's liquid ends where the mob's health will end, the DoTs past it")
+fp.execute("__ns.Bars.Liquid(__fp[2]).energy = 0; __fire('UNIT_HEALTH', 'nameplate2')")
+run(fp, 0.05)
+check(fp.eval("__ns.Bars.Liquid(__fp[2]).energy") > 0, "its mob's health changes stir it")
+# The addon moves a plate to another mob: it hands it over again with the new token.
+fp.execute("SmoothAnimatedBars.AddBar(__fp[1], 'nameplate3', 'health', { name = 'FlareUI', level = 1 })")
+run(fp, 0.5)
+check(not fp.eval("__fm(1).clip.shown"), "a plate handed over again for an undotted mob: no marker")
+fp.execute("SmoothAnimatedBars.AddBar(__fp[1], 'nameplate1', 'health', { name = 'FlareUI', level = 1 })")
+run(fp, 0.5)
+check(fp.eval("__fm(1).clip.shown") and fp.eval("(select(2, __ours(__fp[1]))).level") == 8,
+      "and back on the boar: its Corruption is still there")
+fp.execute("__units.nameplate2.friendly = true")
+run(fp, 0.5)
+check(not fp.eval("__fm(2).clip.shown"), "a mob turned friendly: no marker")
+fp.execute("__units.nameplate2.friendly = nil; __settings.plateDots:SetValue(false)")
+run(fp, 0.5)
+check(not fp.eval("__fm(1).clip.shown") and fp.eval("(select(2, __ours(__fp[1]))).level") == 7
+      and fp.eval("(select(2, __liquid(__fp[1])))") > 0,
+      "Your DoTs on Nameplates off: the markers go, the liquid stays at the addon's level")
+fp.execute("__settings.plateDots:SetValue(true); __aim(BOAR); __cast(172, 'Cast-3'); __aim(nil)")
+run(fp, 1)
+check(fp.eval("__fm(1).clip.shown") and fp.eval("(select(2, __ours(__fp[1]))).level") == 8,
+      "on again: a new Corruption shows there")
+fp.execute("SmoothAnimatedBars.RemoveBar(__fp[1])")
+run(fp, 0.5)
+check(not fp.eval("__fm(1).clip.shown") and fp.eval("__fp[1].fill.alpha") == 1, "removed: marker and liquid gone")
+fp.execute("""
+    local proxy = __ours(__fp[2])
+    proxy:SetValue(__secret(), 'eased')
+    __fire('GROUP_ROSTER_UPDATE')
+""")
+check(fp.eval("(__ours(__fp[2])).interpolation") == "eased",
+      "a roster change (constant in a battleground) leaves a plate easing: it is no group member's bar")
+# Your Colours on Their Bars: the nameplates' colours, Game Colour being the plate's own.
+fp.execute("""
+    __showPlate('nameplate4', { guid = 'Creature-0-1-2-3-12-0004', name = 'Guard', reaction = 5, friendly = true })
+    __fp[4] = __fpBar()
+    __fp[4]:SetStatusBarColor(0.1, 0.9, 0.1)
+    SmoothAnimatedBars.AddBar(__fp[4], 'nameplate4', 'health', { name = 'FlareUI', level = 1 })
+    __settings.plateHealthColor:SetValue('arcane'); __settings.plateFriendlyColor:SetValue('fire')
+    __settings.externalColors:SetValue(true)
+""")
+run(fp, 0.5)
+check(fp.eval("__ns.Bars.Liquid(__fp[2]).theme.fillA[1] == __ns.Bars.Theme('arcane').fillA[1]")
+      and fp.eval("__ns.Bars.Liquid(__fp[4]).theme.fillA[1] == __ns.Bars.Theme('fire').fillA[1]"),
+      "with Your Colours on Their Bars, an enemy's plate takes the enemy nameplates' colour, a friend's the friendly "
+      "nameplates'")
+fp.execute("__settings.plateHealthColor:SetValue('game')")
+run(fp, 0.5)
+r, g, b = fp.eval("__tint(__fp[2])")
+check(r > g and r > b, f"and Game Colour there is the plate's own red, not green health ({r:.2f}, {g:.2f}, {b:.2f})")
+FIRE = "__ns.Bars.Theme('fire').fillA[1]"
+fp.execute("__units.nameplate4.friendly = nil; __fire('NAME_PLATE_UNIT_ADDED', 'nameplate4')")
+run(fp, 0.5)
+took_enemy = fp.eval(f"__ns.Bars.Liquid(__fp[4]).theme.fillA[1] ~= {FIRE}")
+fp.execute("__units.nameplate4.friendly = true")
+fp.execute("SmoothAnimatedBars.AddBar(__fp[4], 'nameplate4', 'health', { name = 'FlareUI', level = 1 })")
+run(fp, 0.5)
+check(took_enemy and fp.eval(f"__ns.Bars.Liquid(__fp[4]).theme.fillA[1] == {FIRE}"),
+      "a kept plate whose token goes to a mob of the other side takes that side's colour, by the plate event or handed "
+      "over again with the same arguments (a review found it kept the old side's)")
+# A bar handed over as a plate, then as the target (FlareUI before its pull request): the two markers share its raise.
+fp.execute("""
+    __settings.dots:SetValue(true)
+    __aim(WOLF); __cast(172, 'Cast-4')
+""")
+run(fp, 1)
+fp.execute("SmoothAnimatedBars.AddBar(__fp[2], 'target', 'health', { name = 'FlareUI', level = 1 })")
+run(fp, 1)
+check(fp.eval("(select(2, __ours(__fp[2]))).level") == 8 and fp.eval("(select(4, __ns.Marker.State()))[__fp[2]].clip.shown"),
+      "a plate's bar handed over as the target: the target's marker on it, the liquid still over it (a review found the "
+      "plate's marker going took the raise away)")
+fp.execute("""
+    __aim(nil); __settings.dots:SetValue(false)
+    SmoothAnimatedBars.AddBar(__fp[2], 'nameplate2', 'health', { name = 'FlareUI', level = 1 })
+""")
+run(fp, 0.5)
+# A hidden plate the addon keeps on a token another of its plates shows, handed over last: the shown one still stirs.
+fp.execute("""
+    __kept = __fpBar()
+    SmoothAnimatedBars.AddBar(__kept, 'nameplate2', 'health', { name = 'FlareUI', level = 1 })
+    __kept:Hide()
+    SmoothAnimatedBars.AddBar(__fp[2], 'nameplate2', 'health', { name = 'FlareUI', level = 1 })
+    SmoothAnimatedBars.AddBar(__kept, 'nameplate2', 'health', { name = 'FlareUI', level = 1 })
+""")
+run(fp, 0.5)
+fp.execute("__ns.Bars.Liquid(__fp[2]).energy = 0; __fire('UNIT_HEALTH', 'nameplate2')")
+run(fp, 0.05)
+check(fp.eval("__ns.Bars.Liquid(__fp[2]).energy") > 0,
+      "a hidden plate kept on the same token does not take the shown one's events (a review found it could)")
+fp.execute("SmoothAnimatedBars.RemoveBar(__kept)")
+fp.execute("__settings.externalColors:SetValue(false); __settings.plateHealthColor:SetValue('same'); "
+           "__settings.plateFriendlyColor:SetValue('same')")
+# At most 25 shown at once; plates the addon has hidden (kept for the next mob, as FlareUI keeps them) do not count.
+fp.execute("""
+    __crowd, __crowdTaken = {}, 0
+    for i = 1, 26 do
+        __crowd[i] = __fpBar()
+        if SmoothAnimatedBars.AddBar(__crowd[i], 'nameplate' .. (10 + i), 'health') then __crowdTaken = __crowdTaken + 1 end
+    end
+""")
+check(fp.eval("__crowdTaken") == 22, f"at most 25 plates showing ({fp.eval('__crowdTaken')} more taken beside 3)")
+fp.execute("__crowd[1]:Hide(); __late = SmoothAnimatedBars.AddBar(__crowd[26], 'nameplate36', 'health')")
+check(fp.eval("__late") is True, "a plate the addon hid frees a place")
+fp.execute("SmoothAnimatedBars.AddBar(__crowd[1], 'nameplate40', 'health')")
+check(fp.eval("SmoothAnimatedBars.HasBar(__crowd[1])"),
+      "and a plate it kept is taken back on a new token, whatever the count (the addon caps its own)")
+check(not any("Error in" in m or "Could not" in m for m in chat(fp)), "no errors")
 
 # Loaded before us (no OptionalDeps): the call comes before our settings are there.
 early = LuaRuntime(unpack_returned_tuples=True)

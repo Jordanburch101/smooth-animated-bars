@@ -378,7 +378,12 @@ local External = { LOOK_EVERY = 0.1, KINDS = { health = true, power = true }, un
                    -- The most party and raid members' bars other addons can hand over (a party's health and power is 8):
                    -- each is a liquid of its own, and a raid frame's forty members would cost more than the game's
                    -- whole frame. The highest level above the bar an addon can ask for.
-                   MAX_GROUP = 10, MAX_LEVEL = 20 }
+                   MAX_GROUP = 10, MAX_LEVEL = 20,
+                   -- Nameplates of another addon's own (FlareUI's) handed over with their nameplate token: at most as
+                   -- many showing as our own plates take (MAX_PLATES enemies and MAX_FRIENDLY friends). plateBy: token
+                   -- -> { bar state -> true } for each bar handed over with it (the addon may keep a hidden plate on a
+                   -- token another of its plates shows), for the plate events.
+                   MAX_PLATES = 25, plateBy = {}, NONE = {} }
 
 -- The effect settings a bar's liquids read (b.opts, its markers' liquids too): the bar's own where it has any
 -- (Core.Effect), else the global ones. A bar takes the overrides of its on/off setting's key, the friendly nameplates'
@@ -468,7 +473,7 @@ local function PlateColor(b)
     end
     -- Where the bar's colour is kept from us, the colour the game gives a plate of that reaction, or the unit frames'.
     if not c then
-        if b.spot.plate then
+        if b.spot.plate or b.spot.nameplate then -- ours, or another addon's
             c = ns.Themes.ReactionColor(b.unit, true) or { 1, 0, 0 }
         else
             c = GameColor(b, true)
@@ -500,7 +505,9 @@ GameColor = function(b, unflat)
     -- So too on our own taller frames' bars (TallFrames.lua, Bars.tall), which stand for the game's: their own colour is
     -- the StatusBar's untinted white over the game's art, and Game Colour (the default) drew a white liquid, grey on the
     -- frame (reported by players after setting a Bar Height).
-    if b.spot.external and not unflat and (ns.Core.Get("externalColors") or Bars.tall[b.bar]) then
+    -- Not on another addon's nameplate: there the game's colour is the plate's own (its reaction), as on our plates.
+    if b.spot.external and not unflat and not b.spot.nameplate
+        and (ns.Core.Get("externalColors") or Bars.tall[b.bar]) then
         b.plateSecret = nil
         return GameColor(b, true)
     end
@@ -1990,6 +1997,7 @@ local function UpdateBar(b, dt)
     end
     if lap then lap = Bars.TimeStep("bars > looks and texts", lap) end
     if spot.party or spot.slow then idleFps = PARTY_FPS end
+    if spot.nameplate then idleFps = PLATE_IDLE_FPS end -- another addon's nameplate, idling as ours
     -- An example in the editor that is not being edited (Preview.SetActive) idles slower still.
     if spot.calm then idleFps = 10 end
     if spot.raid then idleFps = Bars.raid.Rate() end
@@ -2079,10 +2087,12 @@ end
 -- the bar's own level the bar's background, a texture on the bar itself, drew over the liquid (seen in game on Frames
 -- Forever's bars, dark at 80%: the liquid showed dim), as the plates' did. The addon's text and heal prediction on
 -- frames higher up stay over it. A target health bar with the DoT marker on it has the marker at that level and its
--- liquid one more up, over the marker (Over.Raise says why).
+-- liquid one more up, over the marker (Over.Raise says why). So does a nameplate's.
 function External.Raise(b)
     local up = b.spot.external.level or 1
-    if Over.bars[b.bar] and b.spot.unit == "target" and b.spot.kind == "health" then up = up + Over.RAISE end
+    if Over.bars[b.bar] and (b.spot.unit == "target" or b.spot.nameplate) and b.spot.kind == "health" then
+        up = up + Over.RAISE
+    end
     if up <= 0 then
         b.raisedOn = nil
         AtParentLevel(b.clip, b.bar)
@@ -2113,7 +2123,12 @@ function External.FrameOf(unit)
     if unit == "focus" then return "focus" end
     if unit == "targettarget" or unit == "focustarget" then return "tot" end
     if unit:match("^party") or unit:match("^raid") then return "party" end
-    if unit:match("^nameplate") then return "plate" end
+    if unit:match("^nameplate") then
+        -- A friend's plate takes the friendly plates' colour; an enemy's, or one the client will not say about, the
+        -- enemy plates'.
+        local ok, can = pcall(UnitCanAttack, "player", unit)
+        return (ok and not Secret(can) and can == false) and "friend" or "plate"
+    end
     return "target"
 end
 
@@ -2550,6 +2565,24 @@ local function OnEvent(_, event, unit, ...)
     if type(unit) == "string" and unit:match("^nameplate%d+$") then
         local pb = plateOf[unit]
         if pb and pb.live and STIR_EVENTS[event] == "health" then Stir(pb) end
+        -- Another addon's plate on this token: a new mob there (the game reuses tokens, and the addon may keep its
+        -- plate, and so its AddBar, the same) starts afresh in its colour, as a new unit does, the colour of its side
+        -- (a friend's or an enemy's plates', External.FrameOf) looked at again; a health change stirs a plate in sight.
+        for eb in pairs(External.plateBy[unit] or External.NONE) do
+            if eb.live then
+                if event == "NAME_PLATE_UNIT_ADDED" or event == "UNIT_FACTION" then
+                    eb.spot.frame = External.FrameOf(unit)
+                    eb.colorIn = 0
+                    if event == "NAME_PLATE_UNIT_ADDED" then
+                        Feed(eb, false)
+                        eb.liquid:Snap(eb.width)
+                        eb.drawNow = true
+                    end
+                elseif STIR_EVENTS[event] == "health" and Seen(eb) then
+                    Stir(eb)
+                end
+            end
+        end
         OnPlateEvent(event, unit)
         -- The same unit can be the target or focus as well, which the frames' own events cover. A target of target
         -- has no events of its own: a mob tagged by another player (Bars.TapDenied) says so here, on its plate, so
@@ -2787,8 +2820,9 @@ function Bars.Apply()
                 driver:UnregisterEvent(event)
             end
         end
+        local plateEvents = platesOn or External.HasPlates()
         for _, event in ipairs(PLATE_EVENTS) do
-            if platesOn then driver:RegisterEvent(event) else driver:UnregisterEvent(event) end
+            if plateEvents then driver:RegisterEvent(event) else driver:UnregisterEvent(event) end
         end
         Bars.WatchThreat()
         ApplyPlates()
@@ -2869,6 +2903,21 @@ function Bars.Plates()
     local out = {}
     for token, b in pairs(plateOf) do
         if b.live and not b.err and b.side == "enemy" then out[token] = b.bar end
+    end
+    return out
+end
+
+-- Other addons' nameplates showing the liquid on an enemy (handed over with their nameplate token): bar -> token (for
+-- the DoT marker on them, Marker.lua). By bar, as an addon may keep a hidden plate on a token another of its plates has
+-- taken since.
+function Bars.ExternalPlates()
+    local out = {}
+    for bar, spot in pairs(externals) do
+        local b = bars[spot]
+        if spot.nameplate and not spot.removed and spot.kind == "health" and b.live and not b.err
+            and IsEnemy(spot.unit) then
+            out[bar] = spot.unit
+        end
     end
     return out
 end
@@ -3047,9 +3096,16 @@ function Bars.AuraBound(bar)
     return not ok or bound
 end
 
+-- Whether a unit is one AddBar takes no bar of that kind for: on a nameplate, health only, and only a plate's own token
+-- ("nameplate3"), as the client names them.
+function External.BadPlate(unit, kind)
+    if not unit:match("^nameplate") then return false end
+    return not (unit:match("^nameplate%d+$") and kind == "health")
+end
+
 -- Whether AddBar declines a bar whatever its options (before the settings have loaded too).
-function Bars.Declined(bar, unit)
-    if type(unit) == "string" and unit:lower():match("^nameplate") then return true end
+function Bars.Declined(bar, unit, kind)
+    if type(unit) == "string" and External.BadPlate(unit:lower(), kind) then return true end
     return OwnBar(bar) or Vertical(bar) or Bars.AuraBound(bar)
 end
 
@@ -3060,6 +3116,39 @@ function External.CountGroup()
         if not spot.removed and spot.slow then n = n + 1 end
     end
     return n
+end
+
+-- How many nameplates other addons have handed over, not removed, that show (but bar): an addon may keep the plates it
+-- let go, hidden, for the next mob (FlareUI does), and those cost next to nothing. A secret answer counts as shown.
+function External.CountPlates(but)
+    local n = 0
+    for bar, spot in pairs(externals) do
+        if bar ~= but and spot.nameplate and not spot.removed and Sight(bar) ~= "hidden" then n = n + 1 end
+    end
+    return n
+end
+
+-- Whether any nameplate handed over is still added: the plate events are wanted for it (Bars.Apply).
+function External.HasPlates()
+    for _, spot in pairs(externals) do
+        if spot.nameplate and not spot.removed then return true end
+    end
+    return false
+end
+
+-- A token no longer stands for this bar (a new token, or removed).
+function External.LetToken(b, unit)
+    local set = unit and External.plateBy[unit]
+    if not set then return end
+    set[b] = nil
+    if not next(set) then External.plateBy[unit] = nil end
+end
+
+-- This bar stands for the token (with any others the addon keeps on it).
+function External.TakeToken(b, unit)
+    local set = External.plateBy[unit] or {}
+    External.plateBy[unit] = set
+    set[b] = true
 end
 
 -- The driver and the unit events, for a bar that goes live between Applies. Bars.Apply would also build the game's
@@ -3076,6 +3165,10 @@ function External.Wake()
         External.unitEvents = true
         Bars.WatchThreat()
     end
+    -- Another addon's nameplate: told when its token goes to a new mob.
+    if External.HasPlates() then
+        for _, event in ipairs(PLATE_EVENTS) do driver:RegisterEvent(event) end
+    end
 end
 
 -- Off, the bar's own fill back, its spot kept for when it is added again.
@@ -3084,12 +3177,16 @@ function External.Drop(spot)
     local b = bars[spot]
     SetLive(b, false)
     if b.fury then FuryOff(b) end
+    External.LetToken(b, spot.unit)
 end
 
 -- True when the bar is taken (it shows the liquid, or will once the player allows other addons' bars), false when it
--- is declined: vertical, one of this addon's own, a nameplate's, inside an aura button, or past the cap on group
--- members' bars. Calling it
+-- is declined: vertical, one of this addon's own, a nameplate's power or a unit that is no plate's token, inside an aura
+-- button, or past the cap on group members' bars or on nameplates. Calling it
 -- again with the same arguments does nothing, so an addon can call it whenever it updates its frame.
+-- A nameplate (asked for by FlareUI, which draws plates of its own) is handed over with its token ("nameplate3"), so
+-- it follows that mob as our own plates do, and an enemy's gets the plates' DoT marker (Marker.lua). The addon hands
+-- it over again with the new token whenever the plate goes to another unit.
 -- key is ours, never the public API's: an adapter for an addon that does not call AddBar (Adaptors/) hands its bars
 -- over with the on/off setting of the frame they stand for ("playerHealth"), which they then follow, with that bar's
 -- effects, instead of the Other Addons' Bars setting.
@@ -3103,7 +3200,7 @@ function Bars.AddBar(bar, unit, kind, options, key)
     local spot = externals[bar]
     local added = spot and not spot.removed
     -- The liquid only runs along a bar; a bar turned vertical since loses it.
-    if Vertical(bar) or unit:match("^nameplate") then
+    if Vertical(bar) or External.BadPlate(unit, kind) then
         if added then External.Drop(spot) end
         return false
     end
@@ -3111,7 +3208,13 @@ function Bars.AddBar(bar, unit, kind, options, key)
     if theme ~= nil and theme ~= "settings" and theme ~= "game" and not ns.Themes.list[theme] then theme = nil end
     local level, spill, name = options.level or 1, options.spill and true or false, options.name
     local slow = (unit:match("^party") or unit:match("^raid")) and true or nil
+    -- A nameplate idles as ours do (UpdateBar), and is not a group member's bar (slow: its pace, stirs and roster).
+    local plate = unit:match("^nameplate") and true or nil
     if slow and not (added and spot.slow) and External.CountGroup() >= External.MAX_GROUP then
+        if added then External.Drop(spot) end
+        return false
+    end
+    if plate and not (added and spot.nameplate) and External.CountPlates(bar) >= External.MAX_PLATES then
         if added then External.Drop(spot) end
         return false
     end
@@ -3119,6 +3222,14 @@ function Bars.AddBar(bar, unit, kind, options, key)
     local ext = spot and spot.external
     if added and spot.unit == unit and spot.kind == kind and ext.theme == theme and ext.level == level
         and ext.spill == spill and ext.name == name and spot.key == key and not bars[spot].err then
+        -- A plate kept on its token may show a mob of the other side now (the game reuses tokens): its colour too.
+        if plate then
+            local frame = External.FrameOf(unit)
+            if frame ~= spot.frame then
+                spot.frame = frame
+                bars[spot].colorIn = 0
+            end
+        end
         return true
     end
     -- Looked for only past that, as an addon may call this on every update. A bar that turns forbidden once added is
@@ -3152,7 +3263,9 @@ function Bars.AddBar(bar, unit, kind, options, key)
     local spillChanged = new or ext.spill ~= spill
     if not new and spot.kind ~= kind and b.fury then FuryOff(b) end
     ext.theme, ext.level, ext.spill, ext.name = theme, level, spill, name
-    spot.unit, spot.kind, spot.removed, spot.slow = unit, kind, nil, slow
+    if spot.unit ~= unit or not added then External.LetToken(b, spot.unit) end
+    if plate then External.TakeToken(b, unit) end
+    spot.unit, spot.kind, spot.removed, spot.slow, spot.nameplate = unit, kind, nil, slow, plate
     b.unit, b.kind, b.err = unit, kind, nil
     spot.frame = External.FrameOf(unit)
     spot.label = (name or "addon") .. " " .. unit .. " " .. kind

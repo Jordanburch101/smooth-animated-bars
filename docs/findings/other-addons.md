@@ -25,7 +25,7 @@ missing in game before that (eating, a bandage), and working after. Frames Forev
 (`BarValue.lua`: range 0..100 when health is secret), so the marker takes `UnitHealthMax`/`UnitPowerMax` for its range,
 not the bar's. Four review agents went over the first version; from them: `AddBar` again with the same arguments does
 nothing (an addon may call it from its updates; it had snapped the liquid and cleared its motes), options are checked
-and an unknown theme falls back, our own bars and nameplate units are declined, at most `External.MAX_GROUP` (10) party
+and an unknown theme falls back, our own bars and nameplate units are declined (nameplates taken since, below), at most `External.MAX_GROUP` (10) party
 and raid bars and no fury on them, a bar's errors are reported once (`Bars.Reported`), bars added before
 `PLAYER_ENTERING_WORLD` wait for it (`Core.ready`) so the login order of `Bars.Apply` and `HealMarker.Apply` holds, the
 heal seam takes a secret colour directly, and the table is read-only. A target's health bar gets the DoT marker
@@ -71,3 +71,30 @@ the bar's. A bar's `spot.frame` is set before `NewBar` colours it: set after, a 
 (after a `/reload`) failed to set up and kept its own fill (seen in game).
 
 Seen in game and right on FlareUI's bars after that.
+
+## Other addons' nameplates
+
+*Where:* `Bars.lua`, `Bars.AddBar` (`External.BadPlate`, `CountPlates`, `plateBy`), `Bars.ExternalPlates`;
+`Marker.lua`, `NewPlateMarker`, `SyncPlates`
+
+Reported by a player on FlareUI 7.x: DoTs showed only on the target's plate. FlareUI 7 draws plates of its own
+(`Modules/Nameplates.lua`, on the game's plates, whose unit frame it fades to alpha 0) and hands their health bars over
+(`NameplateExtras.lua`, section 3), but `AddBar` declined nameplate tokens (from the first review, no reason kept), so it
+passed `"none"`, and `"target"` on the target's plate, which then got the target's marker. `apiVersion` 2 takes a
+plate's token, health only: the plates' DoT marker goes on an enemy's (`Dots.Unit(token)`, against `UnitHealthMax`, at
+the addon's level with its liquid one up, `Over`/`External.Raise`; no kill icon), and the bar idles as our plates do
+(`spot.nameplate`, `PLATE_IDLE_FPS`), not as a group bar: `slow` would also hold it to 20 fps while moving, stir it
+less and reset it on every roster change (a review caught it). FlareUI keeps a plate it lets go on its game plate, hidden, still handed over, and takes it back with the same
+`AddBar` when the game puts a new mob there: so the cap (`MAX_PLATES`, 25, our 15 enemies and 10 friends) counts only
+plates not hidden, a kept plate is taken back whatever the count, and `NAME_PLATE_UNIT_ADDED` on a token snaps that
+token's bar (`plateBy`, the bar last handed over with it). `FrameOf` names a friend's plate `friend` for its colour, and
+Game Colour on one is the plate's own colour, not green health. FlareUI reads our saved settings (`plateHealth`,
+`plateFriendly`, `plateDots`, `externalColors`, the plate colour keys, `ownSettings`/`profiles`) to decide which plates to
+hand over: renaming those breaks it.
+
+Seen in game with FlareUI 7.2.5 and its pull request (malkkav/FlareUI#279): the liquid and the DoT marker on its
+plates (a Cursed Ooze with a DoT).
+
+Not yet seen in game: the marker on many plates at once with no target, plates going and coming back, a crowd's cost,
+and Your Colours on Their Bars there. The snap on `NAME_PLATE_UNIT_ADDED` may come before the addon has set its bar to
+the new mob, and then snaps to the old one's value, as before.

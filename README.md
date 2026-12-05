@@ -323,7 +323,7 @@ Using another unit frame addon? Point its author to For addon authors below: it 
 ## For addon authors
 
 A unit frame addon that hides the game's frames can hand Smooth Animated Bars its own bars. The table is
-`SmoothAnimatedBars`, read-only, `apiVersion` 1:
+`SmoothAnimatedBars`, read-only, `apiVersion` 2 (2 takes nameplates, below):
 
 ```lua
 SmoothAnimatedBars.AddBar(bar, unit, kind [, options]) -- true if taken, false if declined
@@ -354,9 +354,24 @@ world.
 "party1"...); `kind` "health" or "power". Calling `AddBar` again with the same arguments does nothing, so it is safe
 from your update code. With a new unit (a party frame after a roster change) the liquid follows it. Bad arguments
 raise an error in your code. `AddBar` declines (returns false) a vertical bar, a bar of Smooth Animated Bars' own, a
-nameplate unit, a bar inside one of the game's aura buttons (below), a bar that fails to set up, and more than ten
+nameplate's power, a bar inside one of the game's aura buttons (below), a bar that fails to set up, more than ten
 party and raid members' bars at once (each is a liquid of its own; a raid frame would cost more than the game's frames
-together). Remove a bar before you throw it away.
+together), and a new nameplate while 25 already show. Remove a bar before you throw it away.
+
+**Nameplates of your own** (`apiVersion` 2 on; 1 declined them). Hand each plate's health bar over with the plate's
+token (`"nameplate3"`), and again with the new token whenever the plate goes to another unit. An enemy's plate then gets
+the player's DoTs, with Enemy Nameplates and Your DoTs on Nameplates on, measured against the mob's real health, so
+your bar may hold a percentage. With `theme = "settings"` or Your Colours on Their Bars it takes the colour chosen for
+enemy or friendly nameplates, Game Colour being your plate's own. The 25 are counted when a plate is first handed over:
+plates you hide and keep for the next mob don't count, and a plate already taken is taken again on a new token, so cap
+your own plates too. An older version declines the token, so check the version first:
+
+```lua
+local api = SmoothAnimatedBars
+if (api.apiVersion or 1) >= 2 then
+    api.AddBar(plate.health, plateToken, "health", { name = "My Plates" })
+end
+```
 
 **Aura timers can't take the liquid.** On Forever an addon can show a target's debuffs only through the game's
 `CustomAuraContainerTemplate`, and the bar handed to a button's `SetDurationBar` is the game's to drive. Once an aura
