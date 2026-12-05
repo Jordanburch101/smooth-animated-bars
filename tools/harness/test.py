@@ -1895,7 +1895,8 @@ ct.execute(f"__click({TP}.edit.colors.fillB.swatch); __pickColor(1, 0, 0)")
 check(ct.eval(f"__ns.Core.Theme('{key}').colors.fillB") == "FF0000", "a colour picked for it is kept")
 run(ct, 0.2)
 r, g, b = ct.eval("__tint(PlayerFrame.healthbar)")
-check(r > 0.8 and g < 0.5 and b < 0.5, f"and every bar showing it follows at once ({r:.2f}, {g:.2f}, {b:.2f})")
+# Red, whatever the swirl (it moved red between 0.77 and 0.99 from run to run).
+check(r > 0.6 and r > 4 * max(g, b), f"and every bar showing it follows at once ({r:.2f}, {g:.2f}, {b:.2f})")
 r, g, b = ct.eval(f"__tint({TP}.edit.bar)")
 check(r > 0.8 and g < 0.5 and b < 0.5, f"so does the bar of its liquid on the tab ({r:.2f}, {g:.2f}, {b:.2f})")
 # Only the bars showing it take it again: the others keep their particles in flight (a review found every bar's
