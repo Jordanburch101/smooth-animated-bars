@@ -182,7 +182,17 @@ def media(cache, path):
 
 def shot(section, path):
     window = "SmoothAnimatedBarsEditor"
-    if section.startswith("setup:"):
+    if section == "whatsnew":
+        # The What's New window (WhatsNew.lua), with CHANGELOG.md's newest versions as a release has them.
+        tools = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+        sys.path.insert(0, tools)
+        import whatsnew_data
+        log = os.path.join(tools, "..", "CHANGELOG.md")
+        with open(log, encoding="utf-8") as f:
+            lua.globals().__notes = whatsnew_data.lua(whatsnew_data.parse(f.read()))
+        window = "SmoothAnimatedBarsWhatsNew"
+        lua.execute("__ns.Editor.Close(); assert(loadstring(__notes))(nil, __ns); __ns.WhatsNew.Open()")
+    elif section.startswith("setup:"):
         # The setup window (Wizard.lua) at one of its steps, reached with Next as a player would.
         window, step = "SmoothAnimatedBarsSetup", section.split(":", 1)[1]
         lua.execute("__ns.Editor.Close(); __ns.Wizard.Open()")

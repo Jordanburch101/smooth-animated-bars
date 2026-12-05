@@ -1043,6 +1043,65 @@ end
 
 local events = CreateFrame("Frame")
 
+-- The credit, in the editor and in What's New, and its link (as Road to Sixty's). The game can't open a browser, so a
+-- click shows the address selected in a box, to copy with Ctrl+C. The dialog is registered at the first click.
+Core.PATREON = "https://www.patreon.com/Hotdoghands"
+Core.LINK_POPUP = {
+    text = "Press Ctrl+C to copy the link, then paste it into your browser.",
+    button1 = "Close",
+    hasEditBox = true,
+    editBoxWidth = 280,
+    OnShow = function(dialog, data)
+        local box = dialog.GetEditBox and dialog:GetEditBox() or dialog.editBox
+        box:SetText(data or Core.PATREON)
+        box:HighlightText()
+        box:SetFocus()
+    end,
+    -- Read only: typing puts the link back, selected.
+    EditBoxOnTextChanged = function(box, data)
+        if box:GetText() ~= (data or Core.PATREON) then
+            box:SetText(data or Core.PATREON)
+            box:HighlightText()
+        end
+    end,
+    EditBoxOnEnterPressed = function(box) box:GetParent():Hide() end,
+    EditBoxOnEscapePressed = function(box) box:GetParent():Hide() end,
+    -- Shown over What's New and the editor; the dialog frame is shared, so its strata goes back.
+    OnHide = function(dialog) dialog:SetFrameStrata("DIALOG") end,
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+}
+
+-- A line of text in font on parent that copies the link when clicked: it lights up under the mouse, with a tooltip
+-- saying so.
+function Core.CreditButton(parent, font, text)
+    local button = CreateFrame("Button", nil, parent)
+    local label = button:CreateFontString(nil, "OVERLAY", font)
+    label:SetPoint("CENTER")
+    label:SetText(text)
+    button.label = label
+    button:SetSize(label:GetStringWidth() + 4, label:GetStringHeight() + 4)
+    local r, g, b = label:GetTextColor()
+    button:SetScript("OnEnter", function(self)
+        label:SetTextColor(1, 1, 1)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Support Smooth Animated Bars")
+        GameTooltip:AddLine("Click to copy the Patreon link.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", function()
+        label:SetTextColor(r, g, b)
+        GameTooltip:Hide()
+    end)
+    button:SetScript("OnClick", function()
+        StaticPopupDialogs.SMOOTHANIMATEDBARS_LINK = StaticPopupDialogs.SMOOTHANIMATEDBARS_LINK or Core.LINK_POPUP
+        local dialog = StaticPopup_Show("SMOOTHANIMATEDBARS_LINK", nil, nil, Core.PATREON)
+        if dialog then dialog:SetFrameStrata("FULLSCREEN_DIALOG") end
+    end)
+    return button
+end
+
 -- The editor (Editor.lua), at a section ("pet", "party"...) if one is given. It is a window of ours, so unlike the
 -- game's settings panel it opens in combat too.
 function Core.OpenEditor(section)

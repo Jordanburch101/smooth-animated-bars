@@ -1883,7 +1883,7 @@ check(ct.eval("__ns.Editor.State().section") == "themes" and key == "user:3"
       f"+ copies what the bar shows (one of the player's) into a new theme, its name a copy's within the limit, and "
       f"opens it on the Themes tab ({key})")
 check(not ct.eval("__ns.Editor.State().ui.defaults.shown"), "the Themes tab has no Defaults")
-check("patreon.com/Hotdoghands" in ct.eval("__ns.Editor.State().ui.credit.text")
+check("patreon.com/Hotdoghands" in ct.eval("__ns.Editor.State().ui.credit.label.text")
       and ct.eval("__ns.Editor.State().ui.credit.shown") is not False
       and ct.eval("__ns.Editor.State().ui.credit.points.RIGHT.rel == __ns.Editor.State().ui.defaults"),
       "the credit and the Patreon in the bottom bar, beside the buttons, on every tab")
@@ -6359,6 +6359,29 @@ wn.execute("local b = __ns.Options.Page().whatsNew; b.scripts.OnClick(b)")
 check(window(wn), "which opens it")
 wn.execute("SmoothAnimatedBarsWhatsNew:Hide(); __ns.Editor.Open(); local b = __ns.Editor.State().ui.whatsNew; b.scripts.OnClick(b)")
 check(window(wn), "and the editor's")
+CR = "SmoothAnimatedBarsWhatsNew.credit"
+check("patreon.com/Hotdoghands" in wn.eval(CR + ".label.text") and "Hotdoghands" in wn.eval(CR + ".label.text")
+      and wn.eval(CR + ".points.BOTTOM ~= nil") and wn.eval(CR + ".w") > 100,
+      "the credit and the Patreon on a strip of its own above the buttons, as Road to Sixty's")
+check(wn.eval(f"(select(1, {CR}.label:GetTextColor()))") > 0.9 and wn.eval(f"(select(2, {CR}.label:GetTextColor()))") < 0.9,
+      "in gold, so it is seen")
+wn.execute(CR + ".scripts.OnEnter(" + CR + ")")
+check(wn.eval("GameTooltip.lines[1]") == "Support Smooth Animated Bars" and wn.eval("GameTooltip.owner == " + CR)
+      and wn.eval(f"(select(1, {CR}.label:GetTextColor()))") == 1 and wn.eval(f"(select(2, {CR}.label:GetTextColor()))") == 1,
+      "under the mouse it lights up, with a tooltip saying a click copies the link")
+wn.execute(CR + ".scripts.OnLeave(" + CR + "); " + CR + ".scripts.OnClick(" + CR + ")")
+check(wn.eval(f"(select(2, {CR}.label:GetTextColor()))") < 0.9, "and goes back to gold after")
+check(wn.eval("__popup and __popup.shown and __popup.editBox.text") == "https://www.patreon.com/Hotdoghands"
+      and wn.eval("__popup.editBox.highlight ~= nil and __popup.editBox:HasFocus()")
+      and wn.eval("__popup.strata") == "FULLSCREEN_DIALOG",
+      "a click shows the link selected in a box to copy, over this window (the game can't open a browser)")
+wn.execute("__popup.editBox:SetText('typed'); __popup.info.EditBoxOnTextChanged(__popup.editBox, __popup.data)")
+check(wn.eval("__popup.editBox.text") == "https://www.patreon.com/Hotdoghands", "typing there puts the link back")
+wn.execute("__popup.info.EditBoxOnEnterPressed(__popup.editBox)")
+check(not wn.eval("__popup.shown"), "Enter closes it")
+check(wn.eval("__ns.Editor.State().ui.credit.label.text").startswith("Made by Hotdoghands")
+      and wn.eval("__ns.Editor.State().ui.credit.scripts.OnClick ~= nil"),
+      "the editor's credit copies the link too")
 many = [{"version": f"1.{i}.0", "sections": [("New", ["x"])]} for i in range(12, 0, -1)]
 wn.globals().__many = whatsnew_data.lua(many)
 wn.execute("assert(loadstring(__many))(nil, __ns)")

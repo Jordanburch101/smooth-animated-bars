@@ -170,7 +170,7 @@ local function Create()
 
     local scroll = CreateFrame("ScrollFrame", nil, frame)
     scroll:SetPoint("TOPLEFT", 26, -86)
-    scroll:SetPoint("BOTTOMRIGHT", -34, 52)
+    scroll:SetPoint("BOTTOMRIGHT", -34, 78)
     frame.child = CreateFrame("Frame", nil, scroll)
     frame.child:SetSize(W - 26 - 34, 1)
     scroll:SetScrollChild(frame.child)
@@ -188,6 +188,17 @@ local function Create()
     end
     frame.scroll = scroll
     frame.pools, frame.rules = {}, {}
+
+    -- The credit, as Road to Sixty's: on a strip of its own above the buttons, in gold so it is seen, in the window
+    -- every player opens after an update. A click copies the Patreon link.
+    local creditRule = frame:CreateTexture(nil, "ARTWORK")
+    creditRule:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.25)
+    creditRule:SetHeight(1)
+    creditRule:SetPoint("BOTTOMLEFT", 26, 72)
+    creditRule:SetPoint("BOTTOMRIGHT", -26, 72)
+    frame.credit = ns.Core.CreditButton(frame, "GameFontNormal",
+        "Made by Hotdoghands. Enjoying it? patreon.com/Hotdoghands")
+    frame.credit:SetPoint("BOTTOM", 0, 46)
 
     local close = Button(frame, "Close", 100, function() frame:Hide() end)
     close:SetPoint("BOTTOMRIGHT", -16, 14)

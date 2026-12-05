@@ -309,8 +309,11 @@ function Region:SetTextColor(r, g, b, a)
     self.textColor = { r, g, b }
     if a ~= nil then self.alpha = a end
 end
+-- Until a colour is set, the font object's own, as the client answers: the Normal ones gold, Disable grey, the rest white.
 function Region:GetTextColor()
-    local c = self.textColor or { 1, 1, 1 }
+    local t = self.template or ""
+    local c = self.textColor or (t:find("^GameFontNormal") and { 1, 0.82, 0 })
+        or (t:find("^GameFontDisable") and { 0.5, 0.5, 0.5 }) or { 1, 1, 1 }
     local a = self.alpha
     if a == nil then a = 1 end
     return c[1], c[2], c[3], a
@@ -1496,6 +1499,26 @@ PlayerUtil = { IsPlayerEffectivelyTank = function() return __tankAura or __role 
 
 GameTooltip = NewRegion("Frame", UIParent)
 GameTooltip.shown = false
+
+-- The game's popups (StaticPopup.lua): StaticPopup_Show(which, text1, text2, data) shows the dialog registered in
+-- StaticPopupDialogs[which] (nil when there is none), with an edit box when it asks for one, calling its OnShow(dialog,
+-- data); its edit box's scripts get the data too. __popup is the dialog shown last.
+StaticPopupDialogs = {}
+function StaticPopup_Show(which, _, _, data)
+    assert(type(which) == "string", "StaticPopup_Show(which, ...)")
+    local info = StaticPopupDialogs[which]
+    if not info then return nil end
+    local dialog = __popup or NewRegion("Frame", UIParent)
+    __popup = dialog
+    dialog.which, dialog.data, dialog.info = which, data, info
+    if info.hasEditBox then
+        dialog.editBox = dialog.editBox or CreateFrame("EditBox", nil, dialog)
+        function dialog:GetEditBox() return self.editBox end
+    end
+    dialog:Show()
+    if info.OnShow then info.OnShow(dialog, data) end
+    return dialog
+end
 
 -- The game's colour picker (Blizzard_ColorPickerFrame, Forever's Mainline): SetupColorPickerAndShow(info) keeps info's
 -- swatchFunc and cancelFunc and the colour it opened at (previousValues) on the frame itself, never info, sets its colour
