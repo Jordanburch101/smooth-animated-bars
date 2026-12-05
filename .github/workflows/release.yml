@@ -94,6 +94,8 @@ jobs:
           BETA_WEBHOOK: ${{ secrets.DISCORD_BETA_WEBHOOK }}
           DISCORD_ROLE: ${{ steps.type.outputs.type == 'release' && '1578625965058424933' || '1578625960029323385' }}
           DISCORD_COLOR: "10181046"
+          DISCORD_USERNAME: Smooth Animated Bars
+          DISCORD_AVATAR: https://raw.githubusercontent.com/Jordanburch101/smooth-animated-bars/main/branding/icon-original-64.png
         run: |
           link="https://www.curseforge.com/wow/addons/smooth-animated-bars"
           export DISCORD_WEBHOOK="$RELEASES_WEBHOOK"
