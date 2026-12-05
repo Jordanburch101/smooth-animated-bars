@@ -464,10 +464,27 @@ local function PlateColor(b)
     b.plateSecret = nil
     if bar.GetStatusBarColor then
         local ok, r, g, bl = pcall(bar.GetStatusBarColor, bar)
+        -- The secret colour goes onto a MOD blended tint (above the liquid), and MOD takes no alpha: on a bar faded out
+        -- by an alpha we cannot read (FlareUI fades its frames by the unit's secret health), the tint stayed over the
+        -- world as a coloured box. So the tint is used only where the bar is readably shown; otherwise a readable
+        -- colour stands in: a player's class colour (what such a secret colour mostly is), else the one below.
+        local hidden = false
         if ok and Secret(r, g, bl) then
+            local okA, a = pcall(bar.GetEffectiveAlpha, bar)
+            hidden = not (okA and type(a) == "number" and not Secret(a) and a > 0)
+            if hidden then
+                local okP, isPlayer = pcall(UnitIsPlayer, b.unit)
+                local okC, _, class = pcall(UnitClass, b.unit)
+                local cc = okP and okC and not Secret(isPlayer) and isPlayer and not Secret(class) and class
+                    and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+                if cc then c = { cc.r, cc.g, cc.b } end
+            end
+        end
+        if c then -- (a stand-in class colour, above)
+        elseif ok and not hidden and Secret(r, g, bl) then
             b.plateSecret = { r, g, bl }
             c = WHITE
-        elseif ok and type(r) == "number" then
+        elseif ok and not hidden and type(r) == "number" then
             c = { r, g, bl }
         end
     end
@@ -843,7 +860,8 @@ local function ApplyColor(b, force)
     if tint then
         local secret = b.fromGame and b.plateSecret
         if secret then tint:SetVertexColor(secret[1], secret[2], secret[3]) end
-        tint:SetShown(secret and true or false)
+        -- (not while its frame is faded or hidden: UpdateBar hides it then, and an event must not bring it back)
+        tint:SetShown((secret and (b.sight == nil or b.sight == "shown")) and true or false)
     end
 end
 
@@ -1910,6 +1928,9 @@ local function UpdateBar(b, dt)
     if lap then lap = Bars.TimeStep("bars > is it seen", lap) end
     if b.sight ~= "shown" then
         b.unseen = true
+        -- A secret colour's tint is MOD blended, which takes no alpha: on a frame faded out (alpha 0, still shown, as
+        -- FlareUI's frames fade) it stayed over the world as a coloured box. Hidden with the liquid; back when seen.
+        if b.plateTint then b.plateTint:Hide() end
         -- A hidden frame's bar sleeps until the game shows it again (its hidden bar's OnShow wakes it, NewBar), rather
         -- than being asked every frame: with Bar Height and the party's bars, most of the bars the addon knows are hidden
         -- or faded at once, and those checks were a third of the idle cost (tools/harness/bench.py --saved).
@@ -1947,6 +1968,7 @@ local function UpdateBar(b, dt)
         -- (its game fill is hidden).
         b.drawNow = true
         b.colorIn = 0 -- a flat bar's colour may have changed meanwhile (a druid shifting while it was hidden)
+        if b.plateTint then ApplyColor(b) end -- its tint back (hidden while unseen, above)
     end
     if lap then lap = Bars.TimeStep("bars > size and game fill", lap) end
 
