@@ -1,5 +1,10 @@
 <p align="center"><img src="https://raw.githubusercontent.com/Jordanburch101/smooth-animated-bars/refs/heads/main/branding/gallery/hero.webp" alt="Smooth Animated Bars: liquid health and rage bars on the player frame and liquid health and mana on the target frame, draining and refilling through a fight, the rage heating to a fiery orange as it climbs and bursting in sparks with each Heroic Strike"></p>
 
+<p align="center">
+  <a href="https://www.curseforge.com/wow/addons/smooth-animated-bars">Get the addon</a> ·
+  <a href="https://discord.gg/nTXV8yA3cK">Join the Discord</a>
+</p>
+
 # Smooth Animated Bars
 
 Liquid health and power bars for **WoW Forever**: your unit frame, your target's, pet's, focus's and target of

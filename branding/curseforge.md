@@ -2,6 +2,8 @@
 
 # Smooth Animated Bars
 
+**[Join the Discord](https://discord.gg/nTXV8yA3cK)** for help, bug reports, ideas and news of every release.
+
 **Liquid health and power bars for WoW Forever: your unit frame, your target's, pet's, focus's and target of target's, your party and raid, the Personal Resource Display and nameplates.** Waves, swirls, bubbles, sparkles and lightning fill the bars you watch all fight, and they show what's coming: your heals, bandages, food and drink pour into your bars, and your DoTs eat into your target's.
 
 Your frames stay the game's own; only the fill changes, unless you make their bars taller. A short setup on your first login lets you pick a look, or skip it.
