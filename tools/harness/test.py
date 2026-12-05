@@ -2240,6 +2240,20 @@ check(np2.eval(f"{C2}.drawer.shown") and np2.eval(f"{C2}.summary.text").startswi
       and not np2.eval(f"{C2}.stack[1].shown") and np2.eval(f"{C2}.stack[2].shown"),
       "with only nameplate DoTs on, the DoT card opens first, with the nameplates' kill icon and not the target's")
 np2.execute("__settings.plateKillIconX:SetValue(30); __ns.Editor.Show('plates')")
+# Reported by a player: the Nameplates page had only the kill icon's switch, its place only on the Combat tab.
+NPP = "__ns.Editor.State().ui.pages.plates.places[1]"
+check(np2.eval(f"{NPP} ~= nil and {NPP}.shown")
+      and np2.eval(f"{NPP}.points.TOPLEFT.y") < np2.eval("__ns.Editor.State().ui.pages.plates.rows.plateKillIcon.points.TOPLEFT.y")
+      and np2.eval(f"{NPP}.box.anchorName.text") == "Left of the Bar"
+      and np2.eval(f"{NPP}.box.offsets[1].value.text") == "30",
+      "the Nameplates page has the kill icon's place too, under Kill Icon on Nameplates, showing what is set")
+np2.execute(f"local b = {NPP}.box.anchors[3]; b.scripts.OnClick(b)")
+check(np2.eval("__ns.Core.Get('plateKillIconAnchor')") == "TOPRIGHT"
+      and np2.eval(f"{NPP}.box.anchorName.text") == "Above, Right", "and moves it there")
+np2.execute(f"local b = {NPP}.box.anchors[4]; b.scripts.OnClick(b)")
+np2.execute("__settings.plateKillIcon:SetValue(false); __ns.Editor.Refresh()")
+check(not np2.eval(f"{NPP}.shown"), "hidden while the icon is off, as on the Combat tab")
+np2.execute("__settings.plateKillIcon:SetValue(true); __ns.Editor.Refresh()")
 np2.execute("__click(__ns.Editor.State().ui.defaults)")
 check(np2.eval("__ns.Core.Get('plateKillIconX')") == 0, "Defaults on the Nameplates page puts its kill icon's place back too")
 check(not any("Error in" in m for m in chat(np2)), "no errors")

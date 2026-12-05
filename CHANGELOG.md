@@ -4,6 +4,14 @@ Player-facing notes for each release. Write for players: what they can now
 do or see, and what was broken and now works. Leave out internal changes.
 Sections are `### New` and `### Fixed`; skip one that would be empty.
 
+## 1.16.1
+
+### Fixed
+- The nameplates' kill icon can now be moved from the Nameplates page too,
+  right under Kill Icon on Nameplates, not only from Combat > Markers.
+- What's New and the editor now say who made Smooth Animated Bars, with a
+  link to support it on Patreon: click it to copy the address.
+
 ## 1.16.0
 
 ### New

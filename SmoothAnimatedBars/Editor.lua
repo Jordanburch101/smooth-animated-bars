@@ -119,7 +119,8 @@ local FRAMES = {
                    { key = "plateKillIcon", label = "Kill Icon on Nameplates",
                      desc = "The game's skull beside a nameplate when your DoTs will finish that mob off.",
                      shown = function() return Get("plateHealth") and Get("plateDots") end,
-                     -- Placed on Combat's DoT Marker card, and put back with it here (Defaults).
+                     -- Placed under this row while it is on (row.place, set below), and on Combat's DoT Marker card;
+                     -- put back with it here (Defaults).
                      also = { "plateKillIconAnchor", "plateKillIconX", "plateKillIconY" } },
                } },
 }
@@ -157,6 +158,13 @@ local function DotLook(key) return function() return ns.Marker.DefaultTheme(key)
 local PLATE_ANCHOR_NAMES = { TOPLEFT = "Above, Left", TOP = "Above", TOPRIGHT = "Above, Right", LEFT = "Left of the Bar",
                              CENTER = "Over the Bar", RIGHT = "Right of the Bar", BOTTOMLEFT = "Below, Left",
                              BOTTOM = "Below", BOTTOMRIGHT = "Below, Right" }
+-- Where the nameplates' kill icon sits: on the DoT Marker card, and under Kill Icon on Nameplates on the Nameplates page.
+local PLATE_PLACE = { label = "Nameplate Icon Position", anchor = "plateKillIconAnchor", x = "plateKillIconX",
+                      y = "plateKillIconY", names = PLATE_ANCHOR_NAMES,
+                      on = function() return Get("plateHealth") and Get("plateDots") and Get("plateKillIcon") end }
+for _, row in ipairs(FRAMES.plates.rows) do
+    if row.key == "plateKillIcon" then row.place = PLATE_PLACE end
+end
 local DOT_SLOTS = {
     Slot("dotPhysicalColor", "Bleeds", "Bleeds", DotLook("blood")),
     Slot("dotNatureColor", "Poisons", "Poisons and Nature DoTs", DotLook("plague")),
@@ -221,9 +229,7 @@ local TABS = {
             places = {
                 { label = "Target Icon Position", anchor = "dotKillIconAnchor", x = "dotKillIconX", y = "dotKillIconY",
                   portrait = true, on = function() return Get("dots") and Get("dotKillIcon") end },
-                { label = "Nameplate Icon Position", anchor = "plateKillIconAnchor", x = "plateKillIconX",
-                  y = "plateKillIconY", names = PLATE_ANCHOR_NAMES,
-                  on = function() return Get("plateHealth") and Get("plateDots") and Get("plateKillIcon") end },
+                PLATE_PLACE,
             },
             slots = DOT_SLOTS },
           { key = "heals", label = "Heal Marker", sub = "markers",
@@ -1166,6 +1172,87 @@ local ANCHOR_NAMES = { TOPLEFT = "Frame's Top Left", TOP = "Frame's Top", TOPRIG
                        BOTTOMLEFT = "Frame's Bottom Left", BOTTOM = "Frame's Bottom",
                        BOTTOMRIGHT = "Frame's Bottom Right", PORTRAIT = "On the Portrait" }
 
+-- Where a kill icon sits (place: label, anchor, x, y and their settings, names, portrait), as a box on parent: its
+-- title, which point (a grid of the nine, and for the target frame On Portrait beside it), then how far off it.
+-- box.height is its height, box.Refresh shows the settings. On the DoT Marker card, and under the Nameplates page's Kill
+-- Icon on Nameplates (a player looked for it there and found only the switch).
+function Editor.PlaceBox(parent, place)
+    local box = CreateFrame("Frame", nil, parent)
+    box.spec, box.on = place, place.on
+    local y = 0
+    Font(box, "GameFontHighlightSmall", place.label, "LEFT"):SetPoint("TOPLEFT", 10, -(y + 4))
+    box.anchorName = Muted(Font(box, "GameFontHighlightSmall", "", "LEFT"))
+    box.anchorName:SetPoint("TOPLEFT", 10, -(y + 20))
+    box.anchors = {}
+    local cell, gap = 16, 2
+    local left = LIST_W - 10 - 3 * cell - 2 * gap
+    local function Cell(anchor, w)
+        local b = CreateFrame("Button", nil, box)
+        b:SetSize(w or cell, cell)
+        b.bg = Shade(b, 0.6)
+        b.edges = Outline(b, EDGE)
+        local shine = b:CreateTexture(nil, "HIGHLIGHT")
+        shine:SetAllPoints()
+        shine:SetColorTexture(1, 1, 1, 0.15)
+        b.anchor = anchor
+        b:SetScript("OnClick", function() Set(place.anchor, anchor) end)
+        box.anchors[#box.anchors + 1] = b
+        return b
+    end
+    for i, anchor in ipairs(ns.Core.KILL_ANCHORS) do
+        local col, line = (i - 1) % 3, math.floor((i - 1) / 3)
+        local b = Cell(anchor)
+        b:SetPoint("TOPLEFT", left + col * (cell + gap), -(y + line * (cell + gap)))
+        b.dot = b:CreateTexture(nil, "ARTWORK")
+        b.dot:SetSize(6, 6)
+        b.dot:SetPoint("CENTER")
+    end
+    if place.portrait then
+        local b = Cell("PORTRAIT", 74)
+        b:SetPoint("TOPRIGHT", box, "TOPLEFT", left - 8, -(y + cell + gap))
+        b.text = Font(b, "GameFontHighlightSmall", "On Portrait", "CENTER")
+        b.text:SetPoint("CENTER")
+    end
+    y = y + 3 * cell + 2 * gap + 4
+    box.offsets = {}
+    for _, axis in ipairs({ { place.x, "X Offset" }, { place.y, "Y Offset" } }) do
+        local r = SliderRow(box, { key = axis[1], label = axis[2], desc = "", bare = true, step = 1,
+                                   min = -ns.Core.KILL_OFFSET, max = ns.Core.KILL_OFFSET })
+        r:SetPoint("TOPLEFT", 0, -y)
+        r:SetPoint("TOPRIGHT", 0, -y)
+        box.offsets[#box.offsets + 1] = r
+        y = y + r.height
+    end
+    box.height = y
+    box:SetHeight(y)
+    function box.Refresh()
+        local at = Get(place.anchor)
+        for _, b in ipairs(box.anchors) do
+            local picked = b.anchor == at
+            Recolor(b.edges, picked and GOLD or EDGE)
+            if b.dot then
+                b.dot:SetColorTexture(picked and GOLD[1] or 0.4, picked and GOLD[2] or 0.4, picked and GOLD[3] or 0.4, 1)
+            else
+                b.text:SetTextColor(picked and GOLD[1] or 1, picked and GOLD[2] or 1, picked and GOLD[3] or 1)
+            end
+        end
+        box.anchorName:SetText((place.names or ANCHOR_NAMES)[at] or at)
+        for _, r in ipairs(box.offsets) do r.Refresh() end
+    end
+    return box
+end
+
+-- A Frames page's position box (a row's place), in a pane of its own under that row, shown while place.on says.
+function Editor.PlaceRow(page, place)
+    local r = Pane(page, 0.35)
+    r.box = Editor.PlaceBox(r, place)
+    r.box:SetPoint("TOPLEFT", 0, -6)
+    r.box:SetPoint("TOPRIGHT", 0, -6)
+    r.height = r.box.height + 10
+    r.row = { shown = place.on } -- Layout shows it by this
+    return r
+end
+
 local function MarkerCard(page, marker, f)
     local c = Pane(page, 0.35)
     c.marker = marker
@@ -1231,54 +1318,7 @@ local function MarkerCard(page, marker, f)
     -- what is below moving up into its room (Refresh).
     c.places = {}
     for _, place in ipairs(marker.places or {}) do
-        local box = CreateFrame("Frame", nil, c.drawer)
-        box.spec, box.on = place, place.on
-        y = 0
-        Font(box, "GameFontHighlightSmall", place.label, "LEFT"):SetPoint("TOPLEFT", 10, -(y + 4))
-        box.anchorName = Muted(Font(box, "GameFontHighlightSmall", "", "LEFT"))
-        box.anchorName:SetPoint("TOPLEFT", 10, -(y + 20))
-        box.anchors = {}
-        local cell, gap = 16, 2
-        local left = LIST_W - 10 - 3 * cell - 2 * gap
-        local function Cell(anchor, w)
-            local b = CreateFrame("Button", nil, box)
-            b:SetSize(w or cell, cell)
-            b.bg = Shade(b, 0.6)
-            b.edges = Outline(b, EDGE)
-            local shine = b:CreateTexture(nil, "HIGHLIGHT")
-            shine:SetAllPoints()
-            shine:SetColorTexture(1, 1, 1, 0.15)
-            b.anchor = anchor
-            b:SetScript("OnClick", function() Set(place.anchor, anchor) end)
-            box.anchors[#box.anchors + 1] = b
-            return b
-        end
-        for i, anchor in ipairs(ns.Core.KILL_ANCHORS) do
-            local col, line = (i - 1) % 3, math.floor((i - 1) / 3)
-            local b = Cell(anchor)
-            b:SetPoint("TOPLEFT", left + col * (cell + gap), -(y + line * (cell + gap)))
-            b.dot = b:CreateTexture(nil, "ARTWORK")
-            b.dot:SetSize(6, 6)
-            b.dot:SetPoint("CENTER")
-        end
-        if place.portrait then
-            local b = Cell("PORTRAIT", 74)
-            b:SetPoint("TOPRIGHT", box, "TOPLEFT", left - 8, -(y + cell + gap))
-            b.text = Font(b, "GameFontHighlightSmall", "On Portrait", "CENTER")
-            b.text:SetPoint("CENTER")
-        end
-        y = y + 3 * cell + 2 * gap + 4
-        box.offsets = {}
-        for _, axis in ipairs({ { place.x, "X Offset" }, { place.y, "Y Offset" } }) do
-            local r = SliderRow(box, { key = axis[1], label = axis[2], desc = "", bare = true, step = 1,
-                                       min = -ns.Core.KILL_OFFSET, max = ns.Core.KILL_OFFSET })
-            r:SetPoint("TOPLEFT", 0, -y)
-            r:SetPoint("TOPRIGHT", 0, -y)
-            box.offsets[#box.offsets + 1] = r
-            y = y + r.height
-        end
-        box.height = y
-        box:SetHeight(y)
+        local box = Editor.PlaceBox(c.drawer, place)
         c.places[#c.places + 1] = box
         c.stack[#c.stack + 1] = box
     end
@@ -1419,21 +1459,7 @@ local function MarkerCard(page, marker, f)
             end
         end
         for _, box in ipairs(c.places) do
-            if box.visible then
-                local at = Get(box.spec.anchor)
-                for _, b in ipairs(box.anchors) do
-                    local picked = b.anchor == at
-                    Recolor(b.edges, picked and GOLD or EDGE)
-                    if b.dot then
-                        b.dot:SetColorTexture(picked and GOLD[1] or 0.4, picked and GOLD[2] or 0.4,
-                            picked and GOLD[3] or 0.4, 1)
-                    else
-                        b.text:SetTextColor(picked and GOLD[1] or 1, picked and GOLD[2] or 1, picked and GOLD[3] or 1)
-                    end
-                end
-                box.anchorName:SetText((box.spec.names or ANCHOR_NAMES)[at] or at)
-                for _, r in ipairs(box.offsets) do r.Refresh() end
-            end
+            if box.visible then box.Refresh() end
         end
         c.rest:ClearAllPoints()
         c.rest:SetPoint("TOPLEFT", 0, -restTop)
@@ -1834,10 +1860,16 @@ local function BuildPage(id)
     for _, m in ipairs(page.markers) do
         if not page.openMarker and m.Active() then page.openMarker = m.marker end
     end
+    page.places = {}
     for _, row in ipairs(f.rows or {}) do
         local r = OptionRow(page, row)
         page.rows[row.key] = r
         page.items[#page.items + 1] = r
+        if row.place then
+            local p = Editor.PlaceRow(page, row.place)
+            page.places[#page.places + 1] = p
+            page.items[#page.items + 1] = p
+        end
     end
     for _, spec in ipairs(f.choices or {}) do
         local r = ChoiceRow(page, spec)
@@ -2189,6 +2221,7 @@ function Refresh()
         for key, chip in pairs(page.mob.chips) do chip:SetPicked(Get("mobClassColor") == key) end
     end
     for key, r in pairs(page.rows) do r.check:SetChecked(Get(key) and true or false) end
+    for _, r in ipairs(page.places or {}) do r.box.Refresh() end
     for _, r in pairs(page.choices) do r.Refresh() end
     for _, r in pairs(page.colors) do r.Refresh() end
     for _, r in pairs(page.sliders or {}) do r.Refresh() end
