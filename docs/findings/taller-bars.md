@@ -138,8 +138,8 @@ anchored to the game's frame, by those two points in that order, its offsets wid
 panel (D taller), and the grown ring's outer edge (`ringRect` from `Lay`). Out of combat only (pending till
 `PLAYER_REGEN_ENABLED`), nothing of Edit Mode's called or hooked; the game's own offsets are read whenever the box is not
 the one we set (the game may anchor it after ours at login) and set back when ours goes. The targets of target have no
-box; the party's is on `PartyFrame`, round all the members, and is left as it is. Not yet seen in game: any of it, and
-whether moving the box from addon code taints Edit Mode (drag, snap, save, `/reload`, combat, with `taintLog` on).
+box; the party's is on `PartyFrame`, round all the members, and is left as it is. Seen in game: the box round the
+taller frames, working ("pretty well"). Not yet seen: a taint log over a drag, snap, save, `/reload` and combat.
 
 Seen in game: the resting "zzz" and the target's cast bar fine. A druid's extra mana bar has its own player art
 (`AlternatePowerFrameTexture`): while it shows, the game's frame is given back.
