@@ -2502,6 +2502,15 @@ check(tf.eval(ST + ".target.f.points.BOTTOMLEFT.rel == TargetFrame"), "and up ag
 check(tf.eval("#" + ST + ".target.carried") >= 2
       and tf.eval("TargetFrame.TargetFrameContent.TargetFrameContentContextual.HighLevelTexture.alpha") == 0,
       "the icons round the portrait (the high level skull, the elite dragon) are carried to ours")
+# Seen in game: on a companion pet the game hides the target's level circle (CheckBattlePet), ours was left showing.
+CIRCLE = "TargetFrame.TargetFrameContent.TargetFrameContentMain.LevelBackgroundCircle"
+tf.execute(CIRCLE + ":Hide()")
+run(tf, 0.3)
+hidden = tf.eval(ST + ".target.f.circle.shown")
+tf.execute(CIRCLE + ":Show()")
+run(tf, 0.3)
+check(hidden is False and tf.eval(ST + ".target.f.circle.shown") is True,
+      "the target's level circle on ours hides and shows as the game's does (hidden on a battle pet)")
 # The combo points round the target's portrait (ComboFrame.lua): seen in game left round the game's smaller ring.
 cp = session("{ setupDone = true, targetHealthHeight = 40, targetPowerHeight = 20 }", """
     ComboFrame = CreateFrame("Frame", "ComboFrame", TargetFrame)

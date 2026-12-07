@@ -112,6 +112,9 @@ local function TargetLike(global, unit, prefix)
         power = function(gf) return Path(gf, "manabar") end,
         name = function(gf) return Path(gf, "TargetFrameContent", "TargetFrameContentMain", "Name") end,
         level = function(gf) return Path(gf, "TargetFrameContent", "TargetFrameContentMain", "LevelText") end,
+        -- The level's circle, hidden by the game on a companion or wild battle pet (Camelot TargetFrame.lua,
+        -- CheckBattlePet): seen in game left on ours over a companion pet.
+        circle = function(gf) return Path(gf, "TargetFrameContent", "TargetFrameContentMain", "LevelBackgroundCircle") end,
         banner = function(gf) return Path(gf, "TargetFrameContent", "TargetFrameContentMain", "ReputationColor") end,
         -- With Edit Mode's Buffs on Top the game anchors the auras above its art (TargetFrameMixin:
         -- AnchorAuraContainer, BOTTOMLEFT on the FrameTexture's TOPLEFT), where growing up would cover them: then the
@@ -165,6 +168,7 @@ local SPEC = {
         power = function(gf) return Path(gf, "manabar") end,
         name = function() return rawget(_G, "PlayerName") end,
         level = function() return rawget(_G, "PlayerLevelText") end,
+        circle = function(gf) return Path(gf, "PlayerFrameContent", "PlayerFrameContentMain", "LevelBackgroundCircle") end,
         -- The art's container and the main content (art, portrait, flash, bars, name, level, status glow) faded whole:
         -- the game pulses the status glow's own alpha every frame (PlayerFrame_OnUpdate), which ours copies.
         fade = function(gf)
@@ -364,6 +368,12 @@ local function CopyText(src, dst, ownAlpha)
         local ok, a = pcall(src.GetAlpha, src)
         if ok and (Secret(a) or type(a) == "number") then pcall(dst.SetAlpha, dst, a) end
     end
+    TallFrames.MirrorShown(src, dst)
+end
+
+-- dst shown as src is: a secret shown state is never tested, it fades dst by SetAlphaFromBoolean.
+function TallFrames.MirrorShown(src, dst)
+    if not (src and dst) then return end
     local ok, shown = pcall(src.IsShown, src)
     if not ok then return end
     if Secret(shown) then
@@ -1183,6 +1193,7 @@ local function Copy(st, full)
         Portrait(st)
     end
     if st.spec.level then CopyText(st.spec.level(st.gf), f.levelText) end
+    if st.spec.circle and f.circle then TallFrames.MirrorShown(st.spec.circle(st.gf), f.circle) end
     if f.banner and st.spec.banner then
         local src = st.spec.banner(st.gf)
         if src then pcall(ColorFrom, f.banner, src) end

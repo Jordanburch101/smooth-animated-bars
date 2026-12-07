@@ -124,6 +124,11 @@ seen in game left round the game's smaller ring; ours are dots of the game's own
 Seen in game: in sync with the game's. The editor's target example has them for a rogue (`Preview.lua`, `AddCombo`,
 asked for; seen in game, working).
 
+Seen in game: an empty level circle on ours over a targeted companion pet, where the game shows none. Forever hides the
+target's `LevelBackgroundCircle` and level text on a companion or wild battle pet (Camelot `TargetFrame.lua`,
+`CheckBattlePet`); ours copied the text's shown state but always drew its circle, so the circle now follows the game's
+(`spec.circle`, `TallFrames.MirrorShown`, the player's too). Not yet seen in game: the fix.
+
 Seen in game: the resting "zzz" and the target's cast bar fine. A druid's extra mana bar has its own player art
 (`AlternatePowerFrameTexture`): while it shows, the game's frame is given back.
 

@@ -4,6 +4,12 @@ Player-facing notes for each release. Write for players: what they can now
 do or see, and what was broken and now works. Leave out internal changes.
 Sections are `### New` and `### Fixed`; skip one that would be empty.
 
+## 1.16.2
+
+### Fixed
+- With a Bar Height set, targeting a companion pet no longer shows an empty
+  level circle beside its portrait.
+
 ## 1.16.1
 
 ### Fixed
