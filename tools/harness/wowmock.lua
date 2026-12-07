@@ -74,8 +74,24 @@ function Region:SetAllPoints(rel)
         self:SetPoint("BOTTOMRIGHT")
     end
 end
-function Region:GetPoint()
-    for p, v in pairs(self.points) do return p, v.rel, v.relPoint, v.x, v.y end
+-- The points in a fixed order (the client's index; Edit Mode reads GetPoint(1) of a box set TOPLEFT then BOTTOMRIGHT as
+-- its top left).
+local POINT_ORDER = { "TOPLEFT", "TOP", "TOPRIGHT", "LEFT", "CENTER", "RIGHT", "BOTTOMLEFT", "BOTTOM", "BOTTOMRIGHT" }
+function Region:GetPoint(index)
+    index = index or 1
+    local n = 0
+    for _, p in ipairs(POINT_ORDER) do
+        local v = self.points[p]
+        if v then
+            n = n + 1
+            if n == index then return p, v.rel, v.relPoint, v.x, v.y end
+        end
+    end
+end
+function Region:GetNumPoints()
+    local n = 0
+    for _ in pairs(self.points) do n = n + 1 end
+    return n
 end
 function Region:SetWidth(w) self.w = w end
 function Region:SetHeight(h) self.h = h end
@@ -1151,6 +1167,15 @@ do
     PetHitIndicator = NewRegion("FontString", petTexts)
     PetHitIndicator:Hide()
     PetName.text = "Wolf"
+    -- Edit Mode's boxes (EditModeUnitFrameSystemMixin:AnchorSelectionFrame), anchored once by the game.
+    for _, e in ipairs({ { PlayerFrame, 20, -16, -20, 18 }, { TargetFrame, 20, -16, -20, 18 },
+                         { FocusFrame, 20, -16, -20, 18 }, { PetFrame, 4, -3, -4, 6 } }) do
+        local sel = CreateFrame("Frame", nil, e[1])
+        e[1].Selection = sel
+        sel:SetPoint("TOPLEFT", e[1], "TOPLEFT", e[2], e[3])
+        sel:SetPoint("BOTTOMRIGHT", e[1], "BOTTOMRIGHT", e[4], e[5])
+        sel:Hide()
+    end
 end
 
 -- The target: nil for none, else { guid, name, dead }. Its health is secret like the player's.

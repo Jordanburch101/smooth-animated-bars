@@ -129,6 +129,18 @@ target's `LevelBackgroundCircle` and level text on a companion or wild battle pe
 `CheckBattlePet`); ours copied the text's shown state but always drew its circle, so the circle now follows the game's
 (`spec.circle`, `TallFrames.MirrorShown`, the player's too). Seen in game: fixed.
 
+Seen in game: Edit Mode's box (`gf.Selection`) outlining the game's smaller frame inside our taller one. The box is
+anchored to the game's frame once (`EditModeUnitFrameSystemMixin:AnchorSelectionFrame`, guarded by `lastSystemIndex`:
+TOPLEFT 20, -16 and BOTTOMRIGHT -20, 18 on the player, target and focus; 4, -3 and -4, 6 on the pet), and Edit Mode
+reads `GetPoint(1)` and `GetPoint(2)`'s offsets from the game's frame to snap (`GetLeftOffset`...) and the box's sides
+to clamp (`UpdateClampOffsets`, run by the game as Edit Mode opens). So, asked for, while a frame is taller the box stays
+anchored to the game's frame, by those two points in that order, its offsets widened to ours: the game's insets on our
+panel (D taller), and the grown ring's outer edge (`ringRect` from `Lay`). Out of combat only (pending till
+`PLAYER_REGEN_ENABLED`), nothing of Edit Mode's called or hooked; the game's own offsets are read whenever the box is not
+the one we set (the game may anchor it after ours at login) and set back when ours goes. The targets of target have no
+box; the party's is on `PartyFrame`, round all the members, and is left as it is. Not yet seen in game: any of it, and
+whether moving the box from addon code taints Edit Mode (drag, snap, save, `/reload`, combat, with `taintLog` on).
+
 Seen in game: the resting "zzz" and the target's cast bar fine. A druid's extra mana bar has its own player art
 (`AlternatePowerFrameTexture`): while it shows, the game's frame is given back.
 

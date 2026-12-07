@@ -107,6 +107,7 @@ end
 local function TargetLike(global, unit, prefix)
     return {
         prefix = prefix, art = "target", as = prefix, unit = unit,
+        selection = true, -- an Edit Mode box of its own (SyncSelection)
         frame = function() return rawget(_G, global) end,
         health = function(gf) return Path(gf, "healthbar") end,
         power = function(gf) return Path(gf, "manabar") end,
@@ -163,6 +164,7 @@ end
 local SPEC = {
     player = {
         prefix = "player", art = "player", as = "player", unit = "player",
+        selection = true, -- an Edit Mode box of its own (SyncSelection)
         frame = function() return rawget(_G, "PlayerFrame") end,
         health = function(gf) return Path(gf, "healthbar") end,
         power = function(gf) return Path(gf, "manabar") end,
@@ -212,6 +214,7 @@ local SPEC = {
     -- The pet's (Mainline PetFrame.xml, its pieces global): it hangs under the player frame, so it grows down.
     pet = {
         prefix = "pet", art = "pet", as = "pet", unit = "pet",
+        selection = true, -- an Edit Mode box of its own (SyncSelection)
         frame = function() return rawget(_G, "PetFrame") end,
         health = function() return rawget(_G, "PetFrameHealthBar") end,
         power = function() return rawget(_G, "PetFrameManaBar") end,
@@ -1230,6 +1233,82 @@ function TallFrames.CopyShown(st)
     end
 end
 
+-- The game's Edit Mode box (gf.Selection, EditModeSystemSelectionBaseTemplate) round a taller frame of ours (asked for:
+-- it outlined the game's smaller frame). The game anchors it to its frame once (EditModeUnitFrameSystemMixin:
+-- AnchorSelectionFrame, TOPLEFT and BOTTOMRIGHT by fixed insets) and reads those two points' offsets from its frame to
+-- snap (GetLeftOffset...) and to clamp (UpdateClampOffsets), so it stays anchored to the game's frame, by offsets
+-- widened to ours, and is given its own back when ours goes. Only out of combat; nothing of the game's is called.
+-- A box as { TOPLEFT x, y, BOTTOMRIGHT x, y } from the game's frame.
+local BOX_POINTS = { TOPLEFT = 1, BOTTOMRIGHT = 3 }
+function TallFrames.ReadBox(sel, gf)
+    if sel:GetNumPoints() ~= 2 then return nil end
+    local box = {}
+    for i = 1, 2 do
+        local point, rel, relPoint, x, y = sel:GetPoint(i)
+        if Secret(point) or Secret(rel) or Secret(relPoint) or Secret(x) or Secret(y) then return nil end
+        local at = BOX_POINTS[point]
+        if not at or rel ~= gf or relPoint ~= point or type(x) ~= "number" or type(y) ~= "number" then return nil end
+        box[at], box[at + 1] = x, y
+    end
+    if not (box[1] and box[3]) then return nil end
+    return box
+end
+
+function TallFrames.SameBox(a, b)
+    if not (a and b) then return false end
+    for i = 1, 4 do
+        if math.abs(a[i] - b[i]) > 0.01 then return false end
+    end
+    return true
+end
+
+function TallFrames.SetBox(sel, gf, box)
+    sel:ClearAllPoints()
+    sel:SetPoint("TOPLEFT", gf, "TOPLEFT", box[1], box[2]) -- first, as the game's: GetPoint(1) is read as the top left
+    sel:SetPoint("BOTTOMRIGHT", gf, "BOTTOMRIGHT", box[3], box[4])
+end
+
+-- The box round ours: the game's insets from its art (orig) on our panel, which is D taller below the health slot, and
+-- the grown ring. Our frame lies on the game's (the same size: the layout's), from its bottom or, growing down, its top.
+function TallFrames.TallBox(st, orig)
+    local L = ns.Preview.LAYOUT[st.spec.art]
+    local W, H = L.size and L.size[1] or 232, L.size and L.size[2] or 100
+    local D = st.dh + st.dp
+    -- In our frame's units, y down from its top.
+    local left, top, right, bottom = orig[1], -orig[2], W + orig[3], H - orig[4] + D
+    local ring = st.f.tall and st.f.tall.ringRect
+    if ring then
+        left, top = math.min(left, ring[1]), math.min(top, ring[2])
+        right, bottom = math.max(right, ring[3]), math.max(bottom, ring[4])
+    end
+    local shift = st.f.down and 0 or D -- growing up, our top is D above the game's
+    return { left, -(top - shift), right - W, H - (bottom - shift) }
+end
+
+-- The box made ours (want) or given back. The game's own is read each time it is not the one we set: the game may
+-- anchor it after ours was first built (at login).
+function TallFrames.SyncSelection(st, want)
+    if not (st.spec and st.spec.selection and st.gf) then return end
+    local sel = Path(st.gf, "Selection")
+    if type(sel) ~= "table" then return end
+    if InCombatLockdown() then
+        st.selPending = true
+        return
+    end
+    st.selPending = nil
+    local ok, cur = pcall(TallFrames.ReadBox, sel, st.gf)
+    if not (ok and cur) then return end
+    if want then
+        if not TallFrames.SameBox(cur, st.selSet) then st.selOrig = cur end
+        local box = TallFrames.TallBox(st, st.selOrig)
+        if not TallFrames.SameBox(cur, box) then pcall(TallFrames.SetBox, sel, st.gf, box) end
+        st.selSet = box
+    else
+        if st.selOrig and TallFrames.SameBox(cur, st.selSet) then pcall(TallFrames.SetBox, sel, st.gf, st.selOrig) end
+        st.selSet = nil
+    end
+end
+
 local function Show(st, dh, dp)
     if not st.f then
         Build(st)
@@ -1247,6 +1326,11 @@ local function Show(st, dh, dp)
         st.inShow = true -- copied below, once handed over, not from its OnShow
         st.f:Show()
         st.inShow = nil
+    end
+    -- The Edit Mode box: laid out again with ours, and checked once a second (the game may anchor it anew).
+    if changed or st.selDown ~= st.f.down or (st.poll or 0) % FULL_EVERY == 0 then
+        st.selDown = st.f.down
+        TallFrames.SyncSelection(st, true)
     end
     -- Handed over again, with its portrait, whenever the button's unit changes (a party member's moved).
     if st.handed ~= st.unit then
@@ -1268,7 +1352,8 @@ end
 local function HideOurs(st)
     if not st.shown then return end
     st.shown = false
-    st.dh, st.dp, st.handed = nil, nil, nil
+    st.dh, st.dp, st.handed, st.selDown = nil, nil, nil, nil
+    TallFrames.SyncSelection(st, false)
     Fade(st.faded or {}, 1)
     for _, game in pairs(st.bars or {}) do ns.Bars.Rest(game, false) end
     for _, p in ipairs(st.carried or {}) do pcall(p[1].SetAlpha, p[1], 1) end
@@ -1371,10 +1456,18 @@ function TallFrames.Apply()
     if not driver then
         driver = CreateFrame("Frame")
         for _, event in ipairs({ "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "UNIT_TARGET", "UNIT_PORTRAIT_UPDATE",
-                                 "GROUP_ROSTER_UPDATE" }) do
+                                 "GROUP_ROSTER_UPDATE", "PLAYER_REGEN_ENABLED" }) do
             driver:RegisterEvent(event)
         end
         driver:SetScript("OnEvent", ns.Timed("Bar Height: events", function(_, event, unit)
+            -- Out of combat: the Edit Mode boxes left for it (SyncSelection).
+            if event == "PLAYER_REGEN_ENABLED" then
+                for _, key in ipairs(ORDER) do
+                    local st = state[key]
+                    if st.selPending then TallFrames.SyncSelection(st, st.shown or false) end
+                end
+                return
+            end
             for _, key in ipairs(ORDER) do
                 local st = state[key]
                 if st.shown and Changes(st, event, unit) then Portrait(st) end

@@ -25,6 +25,8 @@ is for players. This file holds the rules and the traps; the rest is in `docs/`:
   marker on it (`docs/findings/dots.md`). One exception, asked for: while a bar height is not the game's (Bar Height,
   `docs/findings/taller-bars.md`), a frame of ours is drawn in place of the game's, and the game's pieces it redraws are
   faded (alpha 0) meanwhile and given their alpha back after. Nothing is ever drawn over or faded at the game's heights.
+  Also asked for: meanwhile the game's Edit Mode box (`gf.Selection`) is re-anchored to the game's frame by wider
+  offsets, round ours, out of combat, and given the game's own offsets back after (`TallFrames.SyncSelection`).
   The game's colour picker (`ColorPickerFrame`) is a shared dialog, driven only through its own API as addons do
   (`SetupColorPickerAndShow`, `Hide`, `Raise`; `Editor.PickColor`): never its strata, fields or scripts.
 - **Forever assets:** game files by path often fail to load there. Use `SetColorTexture` for solid fills and

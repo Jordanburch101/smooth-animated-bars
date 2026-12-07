@@ -422,7 +422,11 @@ local function Lay(f, host, which, dh, dp, A, glow)
     local rx1 = rx0 + 2 * half * s
     local over = { math.max(0, -rx0), math.max(0, -(ncy - half * s)), math.max(0, rx1 - W),
                    math.max(0, ncy + half * s - (H + D)) }
-    return { scale = s, ring = ring ~= nil, circled = circled, atlas = A, Moved = Moved, over = over }
+    -- ringRect: the grown ring's outer edge, left, top, right and bottom in the frame's units (y down), for the Edit
+    -- Mode box.
+    local ringX0 = X(ncx - R * s, ncx + R * s)
+    return { scale = s, ring = ring ~= nil, circled = circled, atlas = A, Moved = Moved, over = over,
+             ringRect = { ringX0, ncy - R * s, ringX0 + 2 * R * s, ncy + R * s } }
 end
 
 -- The frame art on f (its layout's size, dh + dp taller) with the health slot dh taller and the power slot dp, the

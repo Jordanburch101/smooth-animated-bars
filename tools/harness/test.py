@@ -2492,13 +2492,50 @@ FILL = "string.format('%.2f %.2f %.2f', unpack(__ns.Bars.stateOf[{}].liquid.them
 check(tf.eval(FILL.format(ST + ".player.f.health")) == tf.eval(FILL.format("PlayerFrame.healthbar"))
       and tf.eval(FILL.format(ST + ".player.f.power")) != "1.00 1.00 1.00",
       "with Game Colour a taller frame's liquid takes the game's colours, as at the game's heights, not a white one")
+# Asked for: Edit Mode's box round the taller frame, not the game's smaller one. Still anchored to the game's frame by
+# TOPLEFT then BOTTOMRIGHT (Edit Mode reads GetPoint(1) and (2) as offsets from it to snap and clamp), widened to ours.
+BOX = "(function(f) local t = {{}} for i = 1, f.Selection:GetNumPoints() do local p, rel, rp, x, y = f.Selection:GetPoint(i) " \
+      "t[#t + 1] = string.format('%s %s %s %.2f %.2f', p, tostring(rel == f), rp, x, y) end return table.concat(t, ', ') end)({})"
+check(tf.eval(BOX.format("TargetFrame")) == "TOPLEFT true TOPLEFT 20.00 -10.00, BOTTOMRIGHT true BOTTOMRIGHT -20.00 18.00",
+      "the target's Edit Mode box grows up with it (6 taller), still anchored to the game's frame")
+check(tf.eval(BOX.format("FocusFrame")) == "TOPLEFT true TOPLEFT 20.00 -16.00, BOTTOMRIGHT true BOTTOMRIGHT -20.00 18.00",
+      "a frame at the game's heights keeps the game's box")
 tf.execute("TargetFrame.buffsOnTop = true")
 run(tf, 0.3)
 check(tf.eval(ST + ".target.f.points.TOPLEFT.rel == TargetFrame") and tf.eval(ST + ".target.f.points.BOTTOMLEFT") is None,
       "with Buffs on Top (the game puts the target's auras above its art) it grows down instead, clear of them")
+check(tf.eval(BOX.format("TargetFrame")) == "TOPLEFT true TOPLEFT 20.00 -16.00, BOTTOMRIGHT true BOTTOMRIGHT -20.00 12.00",
+      "and its Edit Mode box grows down with it")
 tf.execute("TargetFrame.buffsOnTop = false")
 run(tf, 0.3)
 check(tf.eval(ST + ".target.f.points.BOTTOMLEFT.rel == TargetFrame"), "and up again without")
+# The box given back: at the game's heights, left for after combat, and the game's own read again when it anchors anew.
+eb = session("{ setupDone = true, petHealthHeight = 21, petPowerHeight = 7 }")
+run(eb, 0.5)
+check(eb.eval(BOX.format("PetFrame")) == "TOPLEFT true TOPLEFT -8.10 -1.60, BOTTOMRIGHT true BOTTOMRIGHT -4.00 -5.40",
+      "the pet's Edit Mode box grows down with it (10 taller) and takes in its grown ring")
+eb.execute("__combat = true; __settings.petHealthHeight:SetValue(11)")
+run(eb, 0.5)
+check(eb.eval(BOX.format("PetFrame")) == "TOPLEFT true TOPLEFT -8.10 -1.60, BOTTOMRIGHT true BOTTOMRIGHT -4.00 -5.40",
+      "back at the game's heights in combat, the box is left as it is")
+eb.execute("__combat = false; __fire('PLAYER_REGEN_ENABLED')")
+check(eb.eval(BOX.format("PetFrame")) == "TOPLEFT true TOPLEFT 4.00 -3.00, BOTTOMRIGHT true BOTTOMRIGHT -4.00 6.00",
+      "and given back exactly as the game had it once combat ends")
+eb.execute("PetFrame.Selection:ClearAllPoints(); PetFrame.Selection:SetPoint('TOPLEFT', PetFrame, 'TOPLEFT', 2, -1);"
+           " PetFrame.Selection:SetPoint('BOTTOMRIGHT', PetFrame, 'BOTTOMRIGHT', -2, 4); __settings.petHealthHeight:SetValue(21)")
+run(eb, 1.5)
+check(eb.eval(BOX.format("PetFrame")) == "TOPLEFT true TOPLEFT -8.10 -1.00, BOTTOMRIGHT true BOTTOMRIGHT -2.00 -6.00",
+      "taller again, the box is widened from the game's own insets as they are now")
+eb.execute("PetFrame.Selection:ClearAllPoints(); PetFrame.Selection:SetPoint('TOPLEFT', PetFrame, 'TOPLEFT', 4, -3);"
+           " PetFrame.Selection:SetPoint('BOTTOMRIGHT', PetFrame, 'BOTTOMRIGHT', -4, 6)")
+run(eb, 1.5)
+check(eb.eval(BOX.format("PetFrame")) == "TOPLEFT true TOPLEFT -8.10 -1.60, BOTTOMRIGHT true BOTTOMRIGHT -4.00 -5.40",
+      "the game anchoring its box anew while ours shows (as at login): widened again within a second")
+eb.execute("__settings.petHealthHeight:SetValue(11)")
+run(eb, 0.5)
+check(eb.eval(BOX.format("PetFrame")) == "TOPLEFT true TOPLEFT 4.00 -3.00, BOTTOMRIGHT true BOTTOMRIGHT -4.00 6.00",
+      "and that one given back")
+check(not any("rror" in m for m in chat(eb)), "no errors")
 check(tf.eval("#" + ST + ".target.carried") >= 2
       and tf.eval("TargetFrame.TargetFrameContent.TargetFrameContentContextual.HighLevelTexture.alpha") == 0,
       "the icons round the portrait (the high level skull, the elite dragon) are carried to ours")
