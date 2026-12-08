@@ -1474,9 +1474,15 @@ SlashCmdList.SMOOTHANIMATEDBARS = function(input)
     elseif cmd == "dots" then
         for _, line in ipairs(ns.Marker.Debug()) do Core.Print(line) end
         for _, line in ipairs(ns.Dots.Debug(15)) do Core.Print(line) end
-    elseif cmd == "heals" then
-        for _, line in ipairs(ns.HealMarker.Debug()) do Core.Print(line) end
-        for _, line in ipairs(ns.Heals.Debug(15)) do Core.Print(line) end
+    elseif cmd == "heals" or cmd:match("^heals ") then
+        -- Printed, and kept in the saved variables (healsProbe) for reading after /reload: a note after "heals" goes
+        -- with it ("/sab heals in combat").
+        local lines = {}
+        for _, line in ipairs(ns.HealMarker.Debug()) do lines[#lines + 1] = line end
+        for _, line in ipairs(ns.Heals.Debug(15)) do lines[#lines + 1] = line end
+        for _, line in ipairs(lines) do Core.Print(line) end
+        SaveParty(lines, strtrim(input or ""):match("^%S+%s+(.+)$"), "healsProbe")
+        Core.Print("Saved (" .. #root.healsProbe .. " in the log). /reload writes it to disk.")
     elseif cmd == "shield" then
         for _, line in ipairs(ns.Shield.Debug()) do Core.Print(line) end
     elseif cmd == "shield test" or cmd == "shield test off" then

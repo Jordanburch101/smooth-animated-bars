@@ -3952,6 +3952,11 @@ check(hm.eval("__heal()") == 0, "and dying drops every heal")
 hm.execute("SlashCmdList.SMOOTHANIMATEDBARS('heals')")
 check(any("Heal marker (health): on" in m for m in chat(hm)) and any("HOT Renew" in m for m in chat(hm)),
       "/sab heals reports the marker and the tracking")
+hm.execute("SlashCmdList.SMOOTHANIMATEDBARS('heals Druid HoT On Me')")
+saved = "SmoothAnimatedBarsDB.healsProbe"
+check(hm.eval(f"#{saved}") == 2 and hm.eval(f"{saved}[2].note") == "Druid HoT On Me"
+      and any("HOT Renew" in m for m in hm.eval(f"{saved}[2].lines").values()),
+      "and keeps the report in the saved variables, with a note, to read after /reload")
 check(not any("Error in" in m for m in chat(hm)), "no errors (the player's health stayed secret)")
 hm.execute("__settings.heals:SetValue(false)")
 run(hm, 0.2)

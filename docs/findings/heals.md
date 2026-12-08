@@ -85,7 +85,14 @@ Neither source has been seen for other members, so first a probe in `/sab heals`
 buffs as the game gives them when it runs (how many; of those not the player's, the spell, caster, time left and heal
 read, or what is secret, or the error), and the last 10 heals landing on the player or a member (action, flag, school,
 whether the amount is secret, the time since the last on them, and since a group cast ended). Not drawn yet: to be
-built on what the probe shows in a dungeon, in and out of combat.
+built on what the probe shows in a dungeon, in and out of combat. Each `/sab heals [note]` is also kept in the saved
+variables (`SmoothAnimatedBarsDB.healsProbe`, the last 20, with the note, time, zone and combat), read from Forever's
+`WTF\Account\*\SavedVariables\SmoothAnimatedBars.lua` after `/reload`.
+
+Seen in game (a warrior in a party with a healer, the probe's heal lines): heals on the player came as "HEAL" with the
+amount secret and the school always 1 (Physical), heals over time too, so the school says nothing of the healer. A
+run of them every 3.0 s (a heal over time ticking), with pairs landing together or 0.4 s apart (two heals at once).
+Not yet seen: heals landing on party members, and the buff lines.
 
 Not yet seen in game: group heals (Prayer of Healing, Chain Heal) look right only on the caster's target, and bandages
 take the caster's class look.
