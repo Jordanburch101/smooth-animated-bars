@@ -188,5 +188,12 @@ BORDER -2..2 on unit frames, under others' heals; with others' on raid-style fra
   `UNIT_HEAL_PREDICTION` (a cast moves the prediction, a tick may not), which would also catch a healer's casts whose
   target cannot be told (never in `casting`).
 
+From a review: `UNIT_SPELLCAST_SUCCEEDED` comes at a channel's start and for an instant used during a cast, so it ends
+no cast (it had cut a druid's Tranquility's look short); a heal over time guessed from a secret spell (a shield, a
+buff, a direct heal as well) gives its look only, never a first tick; others' pool reaches the bar's end as before with
+the heals-over-time liquid after it (it had been cut square while a shield moves the health's front); no seam is drawn
+from others' liquid while it is faded out or drained; the Others' Heals colour recolours the new liquid too; a raid's
+roster changes are read once they settle (1 s), and a cast's end looks only at members heals were seen on.
+
 Seen in game (a dungeon with a druid healer): working well. Not yet seen apart: the known amounts against the ticks,
 raid-style frames in a raid.

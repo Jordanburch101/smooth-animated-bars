@@ -1276,7 +1276,7 @@ function TallFrames.TallBox(st, orig)
     local D = st.dh + st.dp
     -- In our frame's units, y down from its top.
     local left, top, right, bottom = orig[1], -orig[2], W + orig[3], H - orig[4] + D
-    local ring = st.f.tall and st.f.tall.ringRect
+    local ring = st.f.tall and st.f.tall.ring and st.f.tall.ringRect -- only a ring that is drawn
     if ring then
         left, top = math.min(left, ring[1]), math.min(top, ring[2])
         right, bottom = math.max(right, ring[3]), math.max(bottom, ring[4])

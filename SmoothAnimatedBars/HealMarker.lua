@@ -349,7 +349,7 @@ local function HotLanded(caster, spellID)
     local okRaid, inRaid = pcall(IsInRaid)
     if okRaid and inRaid == true and caster:match("^party") then return end
     if IsMe(caster) then return end
-    local seconds, school, on
+    local seconds, school, on, guess
     if Secret(spellID) then
         -- Secret (seen in game for every other member's spell): a healer's spell landing on a group member is taken as
         -- a heal over time of the usual length (a buff taken so too only gives that member's others' heals its look).
@@ -357,6 +357,7 @@ local function HotLanded(caster, spellID)
         on = school and TargetsOf(caster) or nil
         if not on then return end
         seconds = HOT_GUESS
+        guess = true
     else
         seconds = ns.Heals.HotSeconds(spellID)
         if not seconds then return end
@@ -384,11 +385,11 @@ local function HotLanded(caster, spellID)
     local spell = Secret(spellID) and "a secret spell" or tostring(spellID) -- a secret is never joined to a string
     local key = caster .. " " .. spell
     if #targets == 0 then
-        hots.any[key] = { school = school, untill = now + seconds, at = now }
+        hots.any[key] = { school = school, untill = now + seconds, at = now, guess = guess }
     else
         for _, token in ipairs(targets) do
             hots[token] = hots[token] or {}
-            hots[token][key] = { school = school, untill = now + seconds, known = true, at = now }
+            hots[token][key] = { school = school, untill = now + seconds, known = true, at = now, guess = guess }
         end
     end
     NoteCast(string.format("%s heal over time %s: %s for %g sec at %s", caster, spell, SCHOOL_THEMES[school] or "?",
@@ -634,20 +635,24 @@ end
 
 -- A cast heal ending (on: the members it was at, or nil for anyone): a heal that landed on them a moment before is
 -- that cast's (the events come in either order), so it is taken back, and a run it started goes.
+local function TakeBack(key, now)
+    local times = OthersHots.recent[key]
+    if times then
+        for i = #times, 1, -1 do
+            if now - times[i] <= CAST_HEAL then table.remove(times, i) end
+        end
+    end
+    local run = OthersHots.runs[key]
+    if run and run.count == 1 and now - run.last <= CAST_HEAL then OthersHots.runs[key] = nil end
+end
+
 function OthersHots.CastEnded(on)
     local now = GetTime()
-    for _, unit in ipairs(GROUP_TOKENS) do
-        if not on or on[unit] then
-            local key = HotsKey(unit)
-            local times = OthersHots.recent[key]
-            if times then
-                for i = #times, 1, -1 do
-                    if now - times[i] <= CAST_HEAL then table.remove(times, i) end
-                end
-            end
-            local run = OthersHots.runs[key]
-            if run and run.count == 1 and now - run.last <= CAST_HEAL then OthersHots.runs[key] = nil end
-        end
+    if on then
+        for unit in pairs(on) do TakeBack(HotsKey(unit), now) end
+    else
+        -- Anyone: every member heals were seen on (no lookups of the 45 group tokens).
+        for key in pairs(OthersHots.recent) do TakeBack(key, now) end
     end
 end
 
@@ -656,7 +661,8 @@ local function LandedTickAgo(unit, now, interval)
     for pass = 1, 2 do
         local list = pass == 1 and hots[unit] or hots.any
         for _, h in pairs(list or EMPTY) do
-            if h.at and math.abs(now - h.at - interval) <= TICK_SLACK * 2 then return true end
+            -- Not a guessed one: a secret spell may be a shield, a buff or a direct heal (its look only).
+            if h.at and not h.guess and math.abs(now - h.at - interval) <= TICK_SLACK * 2 then return true end
         end
     end
     return false
@@ -990,7 +996,7 @@ local function Layer(m)
         d.liquid:SetSublevelOffset((under and not m.spec.raid and not d.others) and UNDER[i] or 0)
         d.pool:ClearAllPoints()
         d.pool:SetPoint("TOPLEFT", d.from, "TOPRIGHT", under and -OVERLAP or 0, SPILL)
-        if under or i == #m.all then
+        if under or d.others or i == #m.all then -- others' (and the heals over time after) as the last always was
             d.pool:SetPoint("BOTTOMRIGHT", m.clip, "BOTTOMRIGHT")
         else
             d.pool:SetPoint("BOTTOMRIGHT", d.fill, "BOTTOMRIGHT", 0, -SPILL)
@@ -1039,7 +1045,8 @@ local function DrawSeams(m)
         -- The liquid before: the nearest one showing, else the health's.
         local before, health
         for j = i - 1, 1, -1 do
-            if m.all[j].pool:IsShown() then
+            local o = m.all[j]
+            if o.pool:IsShown() and not (o == m.others and (m.othersFaded or not m.othersNow)) then
                 before = m.all[j].liquid
                 break
             end
@@ -1102,7 +1109,7 @@ local function Hide(m)
             d.liquid:HideAll()
         end
     end
-    m.othersAt, m.hotsAt, m.hotTicks = nil, nil, nil
+    m.othersAt, m.hotsAt, m.hotTicks, m.othersNow = nil, nil, nil, nil
     m.fresh = true -- grows in again next time
 end
 
@@ -1162,6 +1169,7 @@ local function Refresh(m)
         end
     end
     local othersWanted = m.othersAt ~= nil and GetTime() - m.othersAt < OTHERS_LINGER
+    m.othersNow = othersNow -- whether others' liquid has heals to show (DrawSeams)
     -- Other players' heals over time (OthersHots): known amounts, or the next tick's secret one; OTHERS_LINGER after,
     -- while they drain.
     local hotValue, hotKey, hotTicks, hotsNow = nil, nil, nil, false
@@ -1771,7 +1779,18 @@ casts:SetScript("OnEvent", ns.Timed("heal marker: group casts", function(_, even
     end
     -- Others' heals over time read off the members' buffs: as they change, once combat is over, as the group changes.
     if event == "UNIT_AURA" then return OthersHots.Changed(unit) end
-    if event == "PLAYER_REGEN_ENABLED" or event == "GROUP_ROSTER_UPDATE" then return OthersHots.ScanAll() end
+    if event == "PLAYER_REGEN_ENABLED" then return OthersHots.ScanAll() end
+    -- A raid's roster changes often: read everyone once the changes settle.
+    if event == "GROUP_ROSTER_UPDATE" then
+        if not OthersHots.rosterPending then
+            OthersHots.rosterPending = true
+            C_Timer.After(1, function()
+                OthersHots.rosterPending = nil
+                OthersHots.ScanAll()
+            end)
+        end
+        return
+    end
     local spellID = a3 -- the cast events: unit, cast GUID, spell ID
     local starting = event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_CHANNEL_START"
     if not starting and (unit == "player" or GroupToken(unit)) then
@@ -1779,7 +1798,11 @@ casts:SetScript("OnEvent", ns.Timed("heal marker: group casts", function(_, even
     end
     -- The player's own cast-time spells, a healer's (a warrior's instants every global cooldown would take back half
     -- the ticks): a heal landing as one ends is its own, not another player's tick.
+    -- UNIT_SPELLCAST_SUCCEEDED ends no cast: it comes at a channel's start (Tranquility, a bandage), and for an instant
+    -- used during a cast (a trinket). Only STOP, CHANNEL_STOP, FAILED and INTERRUPTED end one.
+    local succeeded = event == "UNIT_SPELLCAST_SUCCEEDED"
     if unit == "player" then
+        if succeeded then return end
         if starting then
             OthersHots.ownCasting = ns.Heals.ClassSchool("player") ~= nil
         elseif OthersHots.ownCasting then
@@ -1791,7 +1814,7 @@ casts:SetScript("OnEvent", ns.Timed("heal marker: group casts", function(_, even
     end
     if not GroupToken(unit) then return end -- the events fire for every unit; only a group member's count
     -- A heal over time cast (instant, or at the end of its cast): kept for its length. Its cast ends below too.
-    if event == "UNIT_SPELLCAST_SUCCEEDED" then HotLanded(unit, spellID) end
+    if succeeded then return HotLanded(unit, spellID) end
     if event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_CHANNEL_START" then
         CastStarted(unit, spellID)
     elseif casting[unit] and not casting[unit].ended then
@@ -1869,6 +1892,9 @@ function HealMarker.Recolor(choice, only)
         end
         if m.others and m.others.themeKey and Shows("healOthersColor") then
             m.others.liquid:SetTheme(HealTheme(m.others.themeKey, true))
+        end
+        if m.hots and m.hots.themeKey and Shows("healOthersColor") then
+            m.hots.liquid:SetTheme(HealTheme(m.hots.themeKey, true))
         end
     end)
 end

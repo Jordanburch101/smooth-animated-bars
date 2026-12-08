@@ -4362,6 +4362,27 @@ for n in range(2):
     run(oh, 3)
 check(oh.eval(RUNS.format("party1")) is None and not oh.eval(HOT + ".pool.shown"),
       "nor one landing just before the cast's end comes (taken back): two such casts a tick apart are no heal over time")
+# From a review: UNIT_SPELLCAST_SUCCEEDED comes at a channel's start, so it ends no cast.
+run(oh, 4)
+oh.execute("""__unitTargets.party3 = 'party1'
+    __fire('UNIT_SPELLCAST_CHANNEL_START', 'party3', 'Cast-Q1', __secret(740))
+    __fire('UNIT_SPELLCAST_SUCCEEDED', 'party3', 'Cast-Q1', __secret(740))""")
+run(oh, 1.5)
+check(oh.eval("__ns.HealMarker.OthersSchool('party1')") == "nature",
+      "a druid's channelled heal keeps its look past the success that comes at its start")
+oh.execute("__fire('UNIT_SPELLCAST_CHANNEL_STOP', 'party3', 'Cast-Q1', __secret(740)); __unitTargets.party3 = nil")
+run(oh, 13)
+# A healer's secret spell on a member may be a shield or a buff: it gives a look, never a first tick.
+oh.execute("""__combat = true; __unitTargets.party2 = 'party1'
+    __fire('UNIT_SPELLCAST_SUCCEEDED', 'party2', 'Cast-S1', __secret(17))
+    __unitTargets.party2 = nil""")
+run(oh, 3.1)
+oh.execute("__fire('UNIT_COMBAT', 'party1', 'HEAL', '', __secret(300), 1)")
+run(oh, 0.3)
+check(oh.eval(RUNS.format("party1")) is None and not oh.eval(HOT + ".pool.shown"),
+      "a heal a tick after a priest's secret spell on the member (a shield?) is not taken for a heal over time's tick")
+oh.execute("__combat = false")
+run(oh, 4)
 oh.execute("__combat = false; __fire('PLAYER_REGEN_ENABLED')")
 run(oh, 5)
 # The player's own raid token: their heals are their own, whatever UnitIsUnit answers.
