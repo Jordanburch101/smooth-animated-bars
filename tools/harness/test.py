@@ -4195,6 +4195,34 @@ run(oh, 10.5)
 check(oh.eval("__pm().others.themeKey") == "others", "a cast whose end was never seen is let go after a while")
 oh.execute("__heal_other('party1', 0, __PBAR.OtherHealPredictionBar); __unitTargets.party3 = nil")
 run(oh, 1)
+# Seen in game: a druid's heals on party and raid frames in the shared look. Rejuvenation is instant (no cast start)
+# and Regrowth heals on after its cast, so a heal over time is kept from its cast's success for its length.
+oh.execute("""__spells[774] = { 'Rejuvenation', 'Heals the target for 32 damage over 12 sec.' }
+    __unitTargets.party3 = 'party1'
+    __fire('UNIT_SPELLCAST_SUCCEEDED', 'party3', 'Cast-R1', 774)
+    __heal_other('party1', 120, __PBAR.OtherHealPredictionBar)""")
+run(oh, 0.3)
+check(oh.eval("__pm().others.themeKey") == "nature", "a druid's instant Rejuvenation on this member: others' heals in Nature")
+run(oh, 8)
+check(oh.eval("__pm().others.themeKey") == "nature", "for as long as it heals, with nobody casting")
+oh.execute("__fire('UNIT_SPELLCAST_SUCCEEDED', 'party3', 'Cast-R2', 8936)")
+run(oh, 5)
+check(oh.eval("__pm().others.themeKey") == "nature", "Regrowth's heal over time after its cast: still Nature past the Rejuvenation")
+run(oh, 17)
+check(oh.eval("__pm().others.themeKey") == "others", "once both are over, heals still coming are the shared look again")
+oh.execute("__unitTargets.party3 = nil; __fire('UNIT_SPELLCAST_SUCCEEDED', 'party3', 'Cast-R3', 774)")
+run(oh, 0.3)
+check(oh.eval("__pm().others.themeKey") == "nature", "one on a member we cannot tell (a mouseover cast): taken as anyone's")
+oh.execute("__unitTargets.party2 = 'party1'; __units.party2 = { isOtherPlayer = true, class = 'PRIEST', name = 'Pria', "
+           "guid = 'Player-1-00000003' }; __fire('UNIT_SPELLCAST_START', 'party2', 'Cast-P3', 2061)")
+run(oh, 0.3)
+check(oh.eval("__pm().others.themeKey") == "holy", "a priest's heal known to be on this member comes before it")
+oh.execute("__fire('UNIT_SPELLCAST_STOP', 'party2', 'Cast-P3', 2061); __unitTargets.party2 = nil")
+casts = [m for m in oh.eval("__ns.HealMarker.Debug()").values() if m.startswith("Group cast:")]
+check(any("party3 heal over time 774: nature for 12 sec at party1" in m for m in casts),
+      "/sab heals lists the heals over time too")
+oh.execute("__heal_other('party1', 0, __PBAR.OtherHealPredictionBar)")
+run(oh, 13)
 # The player's own raid token: their heals are their own, whatever UnitIsUnit answers.
 oh.execute("""__units.raid4 = { isMe = true, class = 'PRIEST' }
     __spells[2050] = { 'Lesser Heal', 'Heals a friendly target for 47 to 58.' }

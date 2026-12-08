@@ -47,6 +47,15 @@ the liquid drains; the player's own raid token is known by GUID or raid index wh
 only raid tokens count (the events come for both); the class is asked before any spell text, and a spell's reading is
 kept by ID.
 
+Seen in game: a druid's heals on party and raid frames still in the shared look. Likely, not confirmed: Forever's
+prediction counts heals over time, which no cast accounts for (Rejuvenation is instant, Regrowth heals on after its
+cast). So a group member's heal over time is kept too (`HealMarker.lua`, `hots`, `HotLanded`): from
+`UNIT_SPELLCAST_SUCCEEDED`, when its text reads as one (`Heals.HotSeconds`) and its caster is a healer, for as long as
+its text says, on the caster's target (`TargetsOf`) or, where that says nothing, on anyone. They are kept by member, as
+each awake marker asks at 20 fps. A heal known to be on the member now comes before those on someone we cannot tell;
+before, the two mixed into the shared look. `/sab heals` lists them ("heal over time"). Not yet seen in game: any of it,
+and whether `UNIT_SPELLCAST_SUCCEEDED` gives other members' spell IDs readably.
+
 Not yet seen in game: group heals (Prayer of Healing, Chain Heal) look right only on the caster's target, and bandages
 take the caster's class look.
 

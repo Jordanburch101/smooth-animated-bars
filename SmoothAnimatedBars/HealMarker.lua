@@ -293,19 +293,84 @@ local function CastStarted(caster, spellID)
         .. (#targets > 0 and table.concat(targets, " ") or "anyone (target not known)")) or ""))
 end
 
--- The look of others' heals on unit, by the heals being cast at it: one school's if every healer casting at it (or
--- at nobody we can tell) is of that school, the shared look if they differ, nil if nobody is casting.
-local function OthersSchool(unit)
-    local school, mixed
+-- Group members' heals over time, from the moment a cast of one succeeds (an instant Rejuvenation or Renew, Regrowth's
+-- after its cast) for as long as its text says: the game's prediction may count them while nobody casts (seen in game:
+-- a druid's heals on party and raid frames in the shared look). Kept by whom they are on, so a marker looks only at its
+-- own (it asks each update, at 20 fps on every awake group marker): hots[group token][caster .. " " .. spell ID] =
+-- { school, untill, known = true }, and hots.any for those on someone we cannot tell. A heal renewed replaces its own.
+local hots = { any = {} }
+local HOTS_MAX = 80 -- a raid's worth of HoTs; past it the oldest go
+local EMPTY = {} -- a member with no heals over time on them, looked over without a new table
+
+local function HotLanded(caster, spellID)
+    if not GroupToken(caster) then return end
+    local okRaid, inRaid = pcall(IsInRaid)
+    if okRaid and inRaid == true and caster:match("^party") then return end
+    if IsMe(caster) then return end
+    local seconds = ns.Heals.HotSeconds(spellID)
+    if not seconds then return end
+    local school = ns.Heals.CastSchool(caster, spellID)
+    if not school then return end
+    local on = TargetsOf(caster)
+    local targets = {}
+    for token in pairs(on or {}) do targets[#targets + 1] = token end
+    table.sort(targets)
     local now = GetTime()
-    for caster, c in pairs(casting) do
-        if now - c.at > CAST_MAX or (c.ended and now - c.ended > CAST_GRACE) then
-            casting[caster] = nil -- over (clearing a field while traversing is allowed)
-        elseif not c.on or (unit and c.on[unit]) then
-            if school and school ~= c.school then mixed = true end
-            school = school or c.school
+    -- The ones over go; past HOTS_MAX the one ending soonest.
+    local n, oldList, oldKey, oldAt = 0, nil, nil, math.huge
+    for _, list in pairs(hots) do
+        for key, h in pairs(list) do
+            if h.untill <= now then
+                list[key] = nil
+            else
+                n = n + 1
+                if h.untill < oldAt then oldList, oldKey, oldAt = list, key, h.untill end
+            end
         end
     end
+    if n >= HOTS_MAX and oldList then oldList[oldKey] = nil end
+    local key = caster .. " " .. spellID
+    if #targets == 0 then
+        hots.any[key] = { school = school, untill = now + seconds }
+    else
+        for _, token in ipairs(targets) do
+            hots[token] = hots[token] or {}
+            hots[token][key] = { school = school, untill = now + seconds, known = true }
+        end
+    end
+    NoteCast(string.format("%s heal over time %d: %s for %g sec at %s", caster, spellID, SCHOOL_THEMES[school] or "?",
+        seconds, #targets > 0 and table.concat(targets, " ") or "anyone (target not known)"))
+end
+
+-- The look of others' heals on unit, by the heals being cast at it and the heals over time on it: one school's if every
+-- healer known to be healing it is of that school, the shared look if they differ. Where none is known to, the same
+-- from those healing someone we cannot tell (a click or mouseover cast, a secret answer). Nil if nobody is.
+local function OthersSchool(unit)
+    local school, mixed, anySchool, anyMixed
+    local now = GetTime()
+    local own = unit and hots[unit]
+    for pass = 1, 3 do
+        local list
+        if pass == 1 then list = casting elseif pass == 2 then list = own else list = hots.any end
+        for key, c in pairs(list or EMPTY) do
+            local over
+            if c.untill then
+                over = c.untill <= now
+            else
+                over = now - c.at > CAST_MAX or (c.ended and now - c.ended > CAST_GRACE)
+            end
+            if over then
+                list[key] = nil -- (clearing a field while traversing is allowed)
+            elseif c.known or (c.on and unit and c.on[unit]) then
+                if school and school ~= c.school then mixed = true end
+                school = school or c.school
+            elseif not c.on then
+                if anySchool and anySchool ~= c.school then anyMixed = true end
+                anySchool = anySchool or c.school
+            end
+        end
+    end
+    if not school then school, mixed = anySchool, anyMixed end
     if mixed then return OTHERS_THEME end
     return school and SCHOOL_THEMES[school] or nil
 end
@@ -1224,10 +1289,12 @@ casts:SetScript("OnEvent", ns.Timed("heal marker: group casts", function(_, even
     -- After a loading screen nothing from before holds. (A roster change is left to CAST_MAX: in a raid it comes often
     -- with nobody moved, and would drop casts on their way.)
     if event == "PLAYER_ENTERING_WORLD" then
-        casting = {}
+        casting, hots = {}, { any = {} }
         return
     end
     if not GroupToken(unit) then return end -- the events fire for every unit; only a group member's count
+    -- A heal over time cast (instant, or at the end of its cast): kept for its length. Its cast ends below too.
+    if event == "UNIT_SPELLCAST_SUCCEEDED" then HotLanded(unit, spellID) end
     if event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_CHANNEL_START" then
         CastStarted(unit, spellID)
     elseif casting[unit] and not casting[unit].ended then
@@ -1236,7 +1303,7 @@ casts:SetScript("OnEvent", ns.Timed("heal marker: group casts", function(_, even
 end))
 local CAST_EVENTS = { "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_STOP",
                       "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED",
-                      "PLAYER_ENTERING_WORLD" }
+                      "UNIT_SPELLCAST_SUCCEEDED", "PLAYER_ENTERING_WORLD" }
 
 -- After the heals setting changes, and at login.
 function HealMarker.Apply()
@@ -1244,7 +1311,7 @@ function HealMarker.Apply()
     for _, event in ipairs(CAST_EVENTS) do
         if live then casts:RegisterEvent(event) else casts:UnregisterEvent(event) end
     end
-    if not live then casting = {} end
+    if not live then casting, hots = {}, { any = {} } end
     if live and not player then player = Build("playerHealth", ns.Heals.Player, PlayerAlive) end
     if live and not mana then mana = Build("playerPower", ns.Heals.Mana, ManaShown) end
     if live then

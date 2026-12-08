@@ -10,6 +10,9 @@ Sections are `### New` and `### Fixed`; skip one that would be empty.
 - With a Bar Height set, Edit Mode's selection box now fits the taller
   player, target, focus and pet frames, so you can grab and snap them by
   what you see.
+- Other players' heals over time, like a druid's Rejuvenation and
+  Regrowth, now show in their healer's look on party and raid frames
+  rather than the shared water look.
 
 ## 1.16.2
 

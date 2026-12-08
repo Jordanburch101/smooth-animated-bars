@@ -846,6 +846,20 @@ function Heals.CastSchool(unit, spellID)
     return CLASS_SCHOOLS[class], why
 end
 
+-- How long a spell's heal over time lasts, in seconds, or nil for none (or text not read yet: asked again next time).
+-- For the look of others' heals: a druid's Rejuvenation is instant and Regrowth's heal goes on after its cast.
+local hotSeconds = {} -- spell ID -> seconds, or false for none, once its text has been read
+function Heals.HotSeconds(spellID)
+    if spellID == nil or isSecret(spellID) then return nil end
+    local known = hotSeconds[spellID]
+    if known ~= nil then return known or nil end
+    local ok, name, desc = pcall(spellNameAndDescription, spellID)
+    if not ok or not name or type(desc) ~= "string" or isSecret(desc) or desc == "" then return nil end
+    local over, duration = readHeal(desc)
+    hotSeconds[spellID] = (over and duration) or false
+    return hotSeconds[spellID] or nil
+end
+
 -- For the tests: the English readers, and the ones that try every language.
 Heals.parseHeal = parseHeal
 Heals.parseRest = parseRest
