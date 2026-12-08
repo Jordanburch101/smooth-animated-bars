@@ -2178,7 +2178,9 @@ function RefreshColour(p, bar, f)
     end
     p.picked = p.following and ("Following: " .. ChoiceName(ns.Core.SameChoice(bar.frame, bar.kind) or "game", bar, f))
         or ChoiceName(choice, bar, f)
-    if not Editor.trying then
+    -- Not over this pane's own "Trying" line while one of its tiles is under the mouse; another pane's (the editor's
+    -- and the Edit Mode dialog's flyout can both be open) is no reason to leave this one's stale.
+    if not Editor.trying or Editor.tryingPane ~= p then
         p.trying:SetText(p.picked)
         Muted(p.trying)
     end

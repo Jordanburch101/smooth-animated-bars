@@ -380,7 +380,11 @@ local function Build(dialog, id, extra)
     P.more:SetScript("OnClick", function() ns.Editor.Open(id) end)
     -- Its height fixed here, before the game lays the box out round it.
     P.frame:SetSize(W, -(y - 6 - 28) + 2)
-    P.frame:SetScript("OnShow", EditMode.Refresh)
+    -- Shown again without an update of the dialog (its parent hidden and shown): the one refreshed again.
+    P.frame:SetScript("OnShow", function()
+        current = id
+        EditMode.Refresh()
+    end)
     -- The flyout goes with it (Edit Mode closed, or another frame picked), and it is no longer refreshed.
     P.frame:SetScript("OnHide", function()
         if current == id then current = nil end
@@ -395,12 +399,16 @@ end
 local function Sync(dialog, systemFrame)
     if systemFrame ~= dialog.attachedToSystem then return end
     local id, extra = FrameFor(dialog.attachedToSystem)
-    -- A frame whose panel failed to build is left as one we do not cover (the error was shown once).
+    -- A frame whose panel failed to build is left as one we do not cover: its error shown once, and every other panel
+    -- hidden still, so none is left in its box (the client's error handler carries on to the layout).
     if id and failed[id] then id = nil end
     if id and not panels[id] then
-        failed[id] = true -- until it is built
-        Build(dialog, id, extra)
-        failed[id] = nil
+        local ok, err = pcall(Build, dialog, id, extra)
+        if not ok then
+            failed[id] = true
+            id = nil
+            geterrorhandler()(err)
+        end
     end
     current = id
     for pid, P in pairs(panels) do

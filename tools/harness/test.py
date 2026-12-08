@@ -7698,6 +7698,14 @@ em.execute("""__ns.Editor.Open('player'); __dlg:AttachToSystemFrame(PlayerFrame)
 check(em.eval("__ns.Core.ColorChoice('player', 'power')") == "arcane" and em.eval("__ns.Editor.trying") is not None,
       "closing never lets go of a trial an editor tile made")
 em.execute("__et.scripts.OnLeave(__et); SmoothAnimatedBarsEditor:Hide(); __settings.healthColor:SetValue('game')")
+# A tile hovered in the flyout while the colour changes from elsewhere: the editor's pane still names the new colour.
+em.execute("""__ns.Editor.Open('player'); __dlg:AttachToSystemFrame(PlayerFrame); __click(__hs.box)
+    __hp.tiles.frost.scripts.OnEnter(__hp.tiles.frost); __settings.healthColor:SetValue('fire')""")
+check(em.eval("__ns.Editor.State().ui.pages.player.cards[1].colour.trying.text") == em.eval("__ns.Themes.Get('fire').name")
+      and "Trying" in em.eval("__hp.trying.text"),
+      "a tile tried in the flyout leaves the editor's pane naming what is picked, and its own saying what is tried")
+em.execute("""__hp.tiles.frost.scripts.OnLeave(__hp.tiles.frost); SmoothAnimatedBarsEditor:Hide()
+    __settings.healthColor:SetValue('game'); __dlg:Hide()""")
 check(em.eval("__ns.EditMode.State().current") is None, "closed, no panel is refreshed any longer")
 # The swatch keeps the saved colour while a tile is tried, even through an update of the dialog in between.
 em.execute("""__dlg:AttachToSystemFrame(PlayerFrame); __click(__hs.box)
@@ -7775,17 +7783,28 @@ el.execute(EDIT_MODE + "; __fire('ADDON_LOADED', 'Blizzard_EditMode')")
 el.execute("EditModeSystemSettingsDialog:AttachToSystemFrame(PlayerFrame)")
 check(el.eval("__ns.EditMode.State().installed") and el.eval("__ns.EditMode.State().panels.player.frame.shown"),
       "Edit Mode loaded after us: hooked then")
-# A panel that fails to build: its error shown once, the box left without one, and not built again every update.
+# Shown again without an update of the dialog (its parent hidden and shown, Alt+Z): it follows the settings again.
+el.execute("UIParent:Hide(); UIParent:Show(); __settings.playerPower:SetValue(false)")
+check(el.eval("__ns.EditMode.State().current") == "player"
+      and el.eval("__ns.EditMode.State().panels.player.checks.playerPower.checked") is False,
+      "the box hidden and shown again with its parent: the panel follows the settings still")
+el.execute("__settings.playerPower:SetValue(true)")
+# A panel that fails to build, with an error handler as the client's (it shows the error and carries on, to the
+# layout): its error shown once, no panel left in the box, and not built again every update.
 el.execute("""__frameFn = __ns.Editor.Frame
     __ns.Editor.Frame = function(id) if id == 'pet' then error('broken') end return __frameFn(id) end
-    __dlg = EditModeSystemSettingsDialog""")
-first = el.eval("(pcall(__dlg.AttachToSystemFrame, __dlg, PetFrame))")
-again = el.eval("(pcall(__dlg.UpdateDialog, __dlg, PetFrame))")
-check(first is False and again is True and el.eval("__ns.EditMode.State().current") is None
+    __errors = {}; __handler = geterrorhandler
+    geterrorhandler = function() return function(e) table.insert(__errors, tostring(e)) end end
+    __dlg = EditModeSystemSettingsDialog
+    __dlg:AttachToSystemFrame(PetFrame)""")
+check(el.eval("#__errors") == 1 and el.eval("__ns.EditMode.State().current") is None
       and el.eval("__ns.EditMode.State().panels.pet") is None
-      and not el.eval("__ns.EditMode.State().panels.player.frame.shown"),
-      "a panel that fails to build: shown once as an error, then left out, the last frame's panel hidden")
-el.execute("__ns.Editor.Frame = __frameFn")
+      and not el.eval("__ns.EditMode.State().panels.player.frame.shown")
+      and el.eval("__dlg.steps[#__dlg.steps]") == "size",
+      "a panel that fails to build: its error shown, the box laid out without any panel, the Player's hidden")
+el.execute("__dlg:UpdateDialog(PetFrame)")
+check(el.eval("#__errors") == 1, "and not built again on the next update")
+el.execute("__ns.Editor.Frame = __frameFn; geterrorhandler = __handler")
 check(not any("Error" in m for m in chat(em) + chat(el)), "no errors")
 
 if failures:
