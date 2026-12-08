@@ -53,8 +53,23 @@ cast). So a group member's heal over time is kept too (`HealMarker.lua`, `hots`,
 `UNIT_SPELLCAST_SUCCEEDED`, when its text reads as one (`Heals.HotSeconds`) and its caster is a healer, for as long as
 its text says, on the caster's target (`TargetsOf`) or, where that says nothing, on anyone. They are kept by member, as
 each awake marker asks at 20 fps. A heal known to be on the member now comes before those on someone we cannot tell;
-before, the two mixed into the shared look. `/sab heals` lists them ("heal over time"). Not yet seen in game: any of it,
-and whether `UNIT_SPELLCAST_SUCCEEDED` gives other members' spell IDs readably.
+before, the two mixed into the shared look. `/sab heals` lists them ("heal over time").
+
+Seen in game (`/sab heals`, a party): every other member's cast came with its spell ID secret ("party3 cast a secret
+spell: unreadable"), so no spell of theirs can be read, at its start or its success, and the casts never gave the look
+in a group (the earlier "looks good" in a dungeon may have been the shared look). So, by what is readable of a member:
+- A healer class's cast (`UNIT_SPELLCAST_START`) at a group member (`TargetsOf`) is taken as a heal of its class's
+  school (a cast-time spell on a friend is a heal or a resurrection); at anyone else, or no one we can tell, not.
+- A healer class's spell landing on a group member (`UNIT_SPELLCAST_SUCCEEDED`) is taken as a heal over time of
+  `HOT_GUESS` (12 s, Rejuvenation's), its length being unreadable; a buff taken so only gives that member's others'
+  heals the healer's look a while.
+- Where nobody is known to be healing the member, the school the group's healers share (`GroupSchool`, every 2 s at
+  most): those with the healer role (`UnitGroupRolesAssigned`) if any has it, else those of a healer's class, the player
+  left out; the shared look where they differ.
+
+`Heals.CastSchool` now asks the class before the spell ("not a healer" for a mage's cast, "a secret spell" for a
+healer's). Not yet seen in game: whether `UnitIsUnit` on a member's target and the members' classes and roles are
+readable there (in an instance, in combat), and the look on a druid's heals since.
 
 Not yet seen in game: group heals (Prayer of Healing, Chain Heal) look right only on the caster's target, and bandages
 take the caster's class look.

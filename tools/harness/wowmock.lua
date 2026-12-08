@@ -1518,7 +1518,9 @@ end
 __role, __tankAura = "NONE", false
 function UnitGroupRolesAssigned(unit)
     assert(unit == nil or type(unit) == "string", "UnitGroupRolesAssigned([unit])")
-    return (unit == nil or unit == "player") and __role or "NONE"
+    if unit == nil or unit == "player" then return __role end
+    local u = __units[unit]
+    return u and u.role or "NONE"
 end
 PlayerUtil = { IsPlayerEffectivelyTank = function() return __tankAura or __role == "TANK" end }
 

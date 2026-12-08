@@ -815,11 +815,14 @@ end
 -- Second value, why (for /sab heals): "heal", "helpful" (no text to read, the game calls it helpful), "no heal",
 -- "no text", "unreadable", "not a healer". The class is asked first, so a mage's casts read no spell text, and what a
 -- spell's text says is kept by its ID (every language's readers may run over it).
+-- "a secret spell": a healer's, its ID kept secret (seen in game for every other member's cast), for the caller to
+-- judge by its target (HealMarker.lua).
 local castKinds = {} -- spell ID -> "heal" or "no heal", once its text has been read
 function Heals.CastSchool(unit, spellID)
-    if spellID == nil or isSecret(spellID) then return nil, "unreadable" end
-    local okClass, _, class = pcall(UnitClass, unit)
-    if not readable(okClass, class) or not CLASS_SCHOOLS[class] then return nil, "not a healer" end
+    local school = Heals.ClassSchool(unit)
+    if not school then return nil, "not a healer" end
+    if spellID == nil then return nil, "unreadable" end
+    if isSecret(spellID) then return nil, "a secret spell" end
     local why = castKinds[spellID]
     if not why then
         local ok, name, desc = pcall(spellNameAndDescription, spellID)
@@ -843,7 +846,15 @@ function Heals.CastSchool(unit, spellID)
         end
     end
     if why == "no heal" then return nil, why end
-    return CLASS_SCHOOLS[class], why
+    return school, why
+end
+
+-- The school of a unit's heals by its class (a priest's or paladin's Holy, a druid's or shaman's Nature), or nil for
+-- another class or one kept secret.
+function Heals.ClassSchool(unit)
+    local okClass, _, class = pcall(UnitClass, unit)
+    if not readable(okClass, class) then return nil end
+    return CLASS_SCHOOLS[class]
 end
 
 -- How long a spell's heal over time lasts, in seconds, or nil for none (or text not read yet: asked again next time).

@@ -4223,6 +4223,43 @@ check(any("party3 heal over time 774: nature for 12 sec at party1" in m for m in
       "/sab heals lists the heals over time too")
 oh.execute("__heal_other('party1', 0, __PBAR.OtherHealPredictionBar)")
 run(oh, 13)
+# Seen in game: every other member's spell ID secret ("party3 cast a secret spell: unreadable"). A healer's cast at a
+# group member is taken as a heal; at anyone else, not. (A priest in the group too, so the group says nothing.)
+oh.execute("""__unitTargets.party3 = nil
+    __fire('UNIT_SPELLCAST_START', 'party3', 'Cast-X0', __secret(5176))
+    __heal_other('party1', 120, __PBAR.OtherHealPredictionBar)""")
+run(oh, 0.3)
+check(oh.eval("__pm().others.themeKey") == "others", "a druid's secret spell at an enemy is no heal: the shared look")
+oh.execute("__fire('UNIT_SPELLCAST_STOP', 'party3', 'Cast-X0', __secret(5176)); __unitTargets.party3 = 'party1'; "
+           "__fire('UNIT_SPELLCAST_START', 'party3', 'Cast-X1', __secret(5185))")
+run(oh, 0.3)
+check(oh.eval("__pm().others.themeKey") == "nature", "a druid's secret spell cast at this member: a heal, Nature")
+oh.execute("__fire('UNIT_SPELLCAST_STOP', 'party3', 'Cast-X1', __secret(5185)); __unitTargets.party3 = nil")
+run(oh, 1)
+check(oh.eval("__pm().others.themeKey") == "others", "(its cast over: the shared look again)")
+oh.execute("__unitTargets.party3 = 'party1'; __fire('UNIT_SPELLCAST_SUCCEEDED', 'party3', 'Cast-X2', __secret(774)); "
+           "__unitTargets.party3 = nil")
+run(oh, 6)
+check(oh.eval("__pm().others.themeKey") == "nature",
+      "a druid's secret instant on this member: taken as a heal over time, Nature for a while")
+run(oh, 7)
+check(oh.eval("__pm().others.themeKey") == "others", "and let go after the usual length")
+casts = [m for m in oh.eval("__ns.HealMarker.Debug()").values() if m.startswith("Group cast:")]
+check(any("party3 cast a secret spell: a secret spell on a group member, nature at party1" in m for m in casts)
+      and any("party3 heal over time a secret spell: nature for 12 sec at party1" in m for m in casts),
+      "/sab heals says what was taken of the secret spells")
+# Nobody known to heal: the school the group's healers share, by role where one has it, else by class.
+oh.execute("__units.party2.class = 'WARRIOR'")
+run(oh, 2.2)
+check(oh.eval("__pm().others.themeKey") == "nature", "the only healer in the group a druid: others' heals in Nature")
+oh.execute("__units.party2.class = 'PRIEST'")
+run(oh, 2.2)
+check(oh.eval("__pm().others.themeKey") == "others", "a priest and a druid: the shared look")
+oh.execute("__units.party2.role = 'HEALER'; __units.party3.role = 'DAMAGER'")
+run(oh, 2.2)
+check(oh.eval("__pm().others.themeKey") == "holy", "the priest the group's healer by role: Holy")
+oh.execute("__units.party2.role = nil; __units.party3.role = nil; __heal_other('party1', 0, __PBAR.OtherHealPredictionBar)")
+run(oh, 2.2)
 # The player's own raid token: their heals are their own, whatever UnitIsUnit answers.
 oh.execute("""__units.raid4 = { isMe = true, class = 'PRIEST' }
     __spells[2050] = { 'Lesser Heal', 'Heals a friendly target for 47 to 58.' }

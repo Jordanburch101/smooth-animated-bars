@@ -282,7 +282,12 @@ local function CastStarted(caster, spellID)
     if okRaid and inRaid == true and caster:match("^party") then return end
     if IsMe(caster) then return end
     local school, why = ns.Heals.CastSchool(caster, spellID)
-    local on = school and TargetsOf(caster) or nil
+    local on = (school or why == "a secret spell") and TargetsOf(caster) or nil
+    -- Forever keeps other members' spell IDs secret (seen in game): a healer's cast at a group member is taken as a heal
+    -- (a cast-time spell on a friend: a heal or a resurrection, which heals nothing), and one at anyone else is not.
+    if not school and why == "a secret spell" and on then
+        school, why = ns.Heals.ClassSchool(caster), "a secret spell on a group member"
+    end
     -- A cast that is no heal (or cannot be read) ends whatever this caster was casting before.
     casting[caster] = school and { school = school, on = on, at = GetTime() } or nil
     local targets = {}
@@ -301,17 +306,64 @@ end
 local hots = { any = {} }
 local HOTS_MAX = 80 -- a raid's worth of HoTs; past it the oldest go
 local EMPTY = {} -- a member with no heals over time on them, looked over without a new table
+local HOT_GUESS = 12 -- seconds, for one whose spell is secret: Rejuvenation's and most ranks of Renew's
+
+-- The school the group's healers share, for others' heals nobody is known to be casting (secret spells, heals over time
+-- landed before): the members with the healer role if any has it, else those of a healer's class, without the player.
+-- Nil where they differ or there are none. Looked up again every GROUP_EVERY seconds at most (asked at 20 fps).
+local GROUP_EVERY = 2
+local groupSchool, groupAt = nil, -math.huge
+local function GroupSchool()
+    local now = GetTime()
+    if now - groupAt < GROUP_EVERY then return groupSchool end
+    groupAt = now
+    local okRaid, inRaid = pcall(IsInRaid)
+    inRaid = okRaid and inRaid == true
+    local byRole, byClass, mixedRole, mixedClass
+    for i = 1, inRaid and 40 or 4 do
+        local token = (inRaid and "raid" or "party") .. i
+        local okExists, exists = pcall(UnitExists, token)
+        if okExists and exists == true and not (inRaid and IsMe(token)) then
+            local school = ns.Heals.ClassSchool(token)
+            if school then
+                if byClass and byClass ~= school then mixedClass = true end
+                byClass = byClass or school
+                local okRole, role = pcall(UnitGroupRolesAssigned, token)
+                if okRole and not Secret(role) and role == "HEALER" then
+                    if byRole and byRole ~= school then mixedRole = true end
+                    byRole = byRole or school
+                end
+            end
+        end
+    end
+    if byRole then
+        groupSchool = not mixedRole and byRole or nil
+    else
+        groupSchool = not mixedClass and byClass or nil
+    end
+    return groupSchool
+end
 
 local function HotLanded(caster, spellID)
     if not GroupToken(caster) then return end
     local okRaid, inRaid = pcall(IsInRaid)
     if okRaid and inRaid == true and caster:match("^party") then return end
     if IsMe(caster) then return end
-    local seconds = ns.Heals.HotSeconds(spellID)
-    if not seconds then return end
-    local school = ns.Heals.CastSchool(caster, spellID)
-    if not school then return end
-    local on = TargetsOf(caster)
+    local seconds, school, on
+    if Secret(spellID) then
+        -- Secret (seen in game for every other member's spell): a healer's spell landing on a group member is taken as
+        -- a heal over time of the usual length (a buff taken so too only gives that member's others' heals its look).
+        school = ns.Heals.ClassSchool(caster)
+        on = school and TargetsOf(caster) or nil
+        if not on then return end
+        seconds = HOT_GUESS
+    else
+        seconds = ns.Heals.HotSeconds(spellID)
+        if not seconds then return end
+        school = ns.Heals.CastSchool(caster, spellID)
+        if not school then return end
+        on = TargetsOf(caster)
+    end
     local targets = {}
     for token in pairs(on or {}) do targets[#targets + 1] = token end
     table.sort(targets)
@@ -329,7 +381,8 @@ local function HotLanded(caster, spellID)
         end
     end
     if n >= HOTS_MAX and oldList then oldList[oldKey] = nil end
-    local key = caster .. " " .. spellID
+    local spell = Secret(spellID) and "a secret spell" or tostring(spellID) -- a secret is never joined to a string
+    local key = caster .. " " .. spell
     if #targets == 0 then
         hots.any[key] = { school = school, untill = now + seconds }
     else
@@ -338,13 +391,14 @@ local function HotLanded(caster, spellID)
             hots[token][key] = { school = school, untill = now + seconds, known = true }
         end
     end
-    NoteCast(string.format("%s heal over time %d: %s for %g sec at %s", caster, spellID, SCHOOL_THEMES[school] or "?",
+    NoteCast(string.format("%s heal over time %s: %s for %g sec at %s", caster, spell, SCHOOL_THEMES[school] or "?",
         seconds, #targets > 0 and table.concat(targets, " ") or "anyone (target not known)"))
 end
 
 -- The look of others' heals on unit, by the heals being cast at it and the heals over time on it: one school's if every
 -- healer known to be healing it is of that school, the shared look if they differ. Where none is known to, the same
--- from those healing someone we cannot tell (a click or mouseover cast, a secret answer). Nil if nobody is.
+-- from those healing someone we cannot tell (a click or mouseover cast, a secret answer), and where nobody is known to
+-- heal, the school the group's healers share (GroupSchool). Nil where none of that says.
 local function OthersSchool(unit)
     local school, mixed, anySchool, anyMixed
     local now = GetTime()
@@ -371,6 +425,7 @@ local function OthersSchool(unit)
         end
     end
     if not school then school, mixed = anySchool, anyMixed end
+    if not school then school = GroupSchool() end
     if mixed then return OTHERS_THEME end
     return school and SCHOOL_THEMES[school] or nil
 end

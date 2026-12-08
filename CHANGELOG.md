@@ -10,9 +10,11 @@ Sections are `### New` and `### Fixed`; skip one that would be empty.
 - With a Bar Height set, Edit Mode's selection box now fits the taller
   player, target, focus and pet frames, so you can grab and snap them by
   what you see.
-- Other players' heals over time, like a druid's Rejuvenation and
-  Regrowth, now show in their healer's look on party and raid frames
-  rather than the shared water look.
+- Other players' heals on your frames, party and raid frames now show in
+  their healer's look (a druid's Nature, a priest's Holy), heals over time
+  included, rather than the shared water look. Where the healers in your
+  group differ and it can't tell who is healing, it still uses the shared
+  look.
 
 ## 1.16.2
 
