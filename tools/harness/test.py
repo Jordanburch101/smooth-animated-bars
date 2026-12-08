@@ -4260,6 +4260,26 @@ run(oh, 2.2)
 check(oh.eval("__pm().others.themeKey") == "holy", "the priest the group's healer by role: Holy")
 oh.execute("__units.party2.role = nil; __units.party3.role = nil; __heal_other('party1', 0, __PBAR.OtherHealPredictionBar)")
 run(oh, 2.2)
+# Others' heals over time are not in the game's prediction (asked for: they did not show). First, what the game gives
+# of them, in /sab heals: the members' buffs (out of combat only) and heals landing on them (UNIT_COMBAT).
+probe = lambda: [m for m in oh.eval("__ns.HealMarker.Debug()").values() if m.startswith("Others' HoTs")]
+oh.execute("__units.party1.buffs = { { spellId = 774, sourceUnit = 'party3', expirationTime = GetTime() + 8 },"
+           " { spellId = 1126, sourceUnit = 'player', expirationTime = 0 } }")
+check(any(m == "Others' HoTs, buffs on party1: 2 buffs; others': 774 from party3, 8.0 s left, heals 32 over 12 s"
+          for m in probe()), "/sab heals reads another player's heal over time off a member's buffs, the player's own left out")
+oh.execute("__combat = true")
+check(any(m.startswith("Others' HoTs, buffs on party1: buffs not readable (") for m in probe()),
+      "in combat it says the buffs cannot be read, as the game throws")
+oh.execute("__fire('UNIT_COMBAT', 'party1', 'WOUND', '', __secret(40), 1); "
+           "__fire('UNIT_COMBAT', 'party1', 'HEAL', '', __secret(30), 8)")
+run(oh, 3)
+oh.execute("__fire('UNIT_COMBAT', 'party1', 'HEAL', 'CRITICAL', __secret(45), __secret(8))")
+lines = probe()
+check(any(m.endswith("heal on party1: HEAL, school 8, amount secret") for m in lines)
+      and any(m.endswith("heal on party1: HEAL CRITICAL, school secret, amount secret, 3.0 s after the last") for m in lines)
+      and not any("WOUND" in m for m in lines),
+      "and lists the heals landing on members, with the time since the last, hits left out")
+oh.execute("__combat = false; __units.party1.buffs = nil")
 # The player's own raid token: their heals are their own, whatever UnitIsUnit answers.
 oh.execute("""__units.raid4 = { isMe = true, class = 'PRIEST' }
     __spells[2050] = { 'Lesser Heal', 'Heals a friendly target for 47 to 58.' }

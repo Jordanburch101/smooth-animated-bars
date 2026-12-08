@@ -1284,6 +1284,7 @@ __playerAuras, __aurasReadable = {}, false
 -- The player's debuffs, in order: __playerDebuffs[i] = { name, spellId, auraInstanceID, duration, ... }. Each one is
 -- secret unless __aurasReadable is set.
 __playerDebuffs = {}
+__playerBuffs = {}
 local function debuffAt(unit, i)
     assert(type(unit) == "string", "aura lookups need a unit")
     assert(type(i) == "number", "aura lookups need an index")
@@ -1317,7 +1318,15 @@ C_UnitAuras = {
         end
         return list
     end,
+    -- Buffs (HELPFUL): the player's __playerBuffs[i], a member's __units[unit].buffs[i] ({ spellId, sourceUnit,
+    -- expirationTime, ... }). In combat the client throws for addon code, as seen in game for the player's debuffs.
     GetAuraDataByIndex = function(unit, i, filter)
+        if filter and filter:find("HELPFUL") then
+            assert(type(unit) == "string" and type(i) == "number", "Usage: GetAuraDataByIndex(unit, index, filter)")
+            if __combat then error("Auras cannot be accessed when secret while tainted") end
+            local list = unit == "player" and __playerBuffs or (__units[unit] and __units[unit].buffs)
+            return list and list[i]
+        end
         if filter and not filter:find("HARMFUL") then return nil end
         return debuffAt(unit, i)
     end,

@@ -431,6 +431,103 @@ local function OthersSchool(unit)
 end
 HealMarker.OthersSchool = OthersSchool
 
+-- What the game gives of other players' heals over time, for /sab heals, before any is drawn (asked for: their HoTs
+-- do not show, as the game's prediction leaves them out). Two sources, neither seen in game yet: heals landing on a
+-- group member (UNIT_COMBAT, their ticks among them, amounts secret), and the members' buffs (readable out of combat
+-- only, as the player's own: "Auras cannot be accessed when secret while tainted").
+local probeLog = {}
+local probe = { lastHeal = {}, lastCastEnd = -math.huge }
+local PROBE_KEEP = 10
+
+function HealMarker.ProbeNote(text)
+    probeLog[#probeLog + 1] = string.format("%.1f %s", GetTime(), text)
+    if #probeLog > PROBE_KEEP then table.remove(probeLog, 1) end
+end
+
+-- A group member's GUID where it can be read, else its token: the same member under a party and a raid token is one.
+function HealMarker.MemberKey(unit)
+    local ok, guid = pcall(UnitGUID, unit)
+    if ok and type(guid) == "string" and not Secret(guid) then return guid end
+    return unit
+end
+
+-- A heal landing on the player or a group member (UNIT_COMBAT: unit, action, flag, amount, school).
+function HealMarker.ProbeCombat(unit, action, flag, amount, school)
+    -- It fires for every hit on everyone: the action first.
+    local actionSecret = Secret(action)
+    if not actionSecret and action ~= "HEAL" then return end
+    if type(unit) ~= "string" or Secret(unit) then return end
+    if unit ~= "player" and not GroupToken(unit) then return end
+    local okRaid, inRaid = pcall(IsInRaid)
+    if okRaid and inRaid == true and unit:match("^party") then return end -- the raid token says it too
+    local now = GetTime()
+    local key = HealMarker.MemberKey(unit)
+    local last = probe.lastHeal[key]
+    probe.lastHeal[key] = now
+    local flagText = ""
+    if Secret(flag) then
+        flagText = " (flag secret)"
+    elseif type(flag) == "string" and flag ~= "" then
+        flagText = " " .. flag
+    end
+    HealMarker.ProbeNote(string.format("heal on %s: %s%s, school %s, amount %s%s%s", unit,
+        actionSecret and "a secret action" or action, flagText, Secret(school) and "secret" or tostring(school),
+        Secret(amount) and "secret" or tostring(amount),
+        last and string.format(", %.1f s after the last", now - last) or "",
+        now - probe.lastCastEnd < 1 and string.format(", %.1f s after a group cast ended", now - probe.lastCastEnd) or ""))
+end
+
+-- One member's buffs as the game gives them now: how many, and of those not the player's, the spell, its caster, the
+-- time left and what its text says it heals. Or why they cannot be read.
+function HealMarker.ProbeBuffs(unit)
+    local get = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
+    if not get then return unit .. ": no aura lookup" end
+    local count, parts = 0, {}
+    for i = 1, 40 do
+        local ok, aura = pcall(get, unit, i, "HELPFUL")
+        if not ok then return string.format("%s: buffs not readable (%s)", unit, tostring(aura)) end
+        if aura == nil then break end
+        if Secret(aura) then return string.format("%s: buff %d secret", unit, i) end
+        count = count + 1
+        local source, id, ends = aura.sourceUnit, aura.spellId, aura.expirationTime
+        local mine = false
+        if not Secret(source) and type(source) == "string" then
+            local okMe, me = pcall(UnitIsUnit, source, "player")
+            mine = okMe and me == true
+        end
+        if not mine then
+            local spell = Secret(id) and "spell secret" or tostring(id)
+            local from = Secret(source) and "caster secret" or tostring(source or "no caster")
+            local left = Secret(ends) and "time secret"
+                or (type(ends) == "number" and ends > 0 and string.format("%.1f s left", ends - GetTime())) or "no end"
+            local over, seconds = ns.Heals.HotOf(id)
+            local heals = over and string.format("heals %g over %g s", over, seconds) or "no heal read"
+            parts[#parts + 1] = string.format("%s from %s, %s, %s", spell, from, left, heals)
+        end
+    end
+    return string.format("%s: %d buffs%s", unit, count, #parts > 0 and ("; others': " .. table.concat(parts, "; ")) or "")
+end
+
+function HealMarker.ProbeLines()
+    local out = {}
+    local okRaid, inRaid = pcall(IsInRaid)
+    inRaid = okRaid and inRaid == true
+    local units = { "player" }
+    for i = 1, inRaid and 10 or 4 do units[#units + 1] = (inRaid and "raid" or "party") .. i end
+    for _, unit in ipairs(units) do
+        local okExists, exists = pcall(UnitExists, unit)
+        if okExists and exists == true and not (inRaid and IsMe(unit)) then
+            out[#out + 1] = "Others' HoTs, buffs on " .. HealMarker.ProbeBuffs(unit)
+        end
+    end
+    if #probeLog == 0 then
+        out[#out + 1] = "Others' HoTs, heals landing: none seen yet"
+    else
+        for _, line in ipairs(probeLog) do out[#out + 1] = "Others' HoTs, " .. line end
+    end
+    return out
+end
+
 -- The game's own bar for others' heals on a marker's bar: the region it shows and hides (a segment with a Fill on the
 -- player and party frames, a texture on raid-style frames and the Personal Resource Display), and what to make
 -- transparent. nil when the bar has none.
@@ -1340,12 +1437,19 @@ end))
 
 -- Group members' heals being cast (casting, for the look of others' heals): from a cast's start to its end.
 local casts = CreateFrame("Frame")
-casts:SetScript("OnEvent", ns.Timed("heal marker: group casts", function(_, event, unit, _, spellID)
+casts:SetScript("OnEvent", ns.Timed("heal marker: group casts", function(_, event, unit, a2, a3, a4, a5)
     -- After a loading screen nothing from before holds. (A roster change is left to CAST_MAX: in a raid it comes often
     -- with nobody moved, and would drop casts on their way.)
     if event == "PLAYER_ENTERING_WORLD" then
         casting, hots = {}, { any = {} }
         return
+    end
+    -- Heals landing (UNIT_COMBAT: unit, action, flag, amount, school), for the probe of others' heals over time.
+    if event == "UNIT_COMBAT" then return HealMarker.ProbeCombat(unit, a2, a3, a4, a5) end
+    local spellID = a3 -- the cast events: unit, cast GUID, spell ID
+    if event ~= "UNIT_SPELLCAST_START" and event ~= "UNIT_SPELLCAST_CHANNEL_START"
+        and (unit == "player" or GroupToken(unit)) then
+        probe.lastCastEnd = GetTime() -- a heal landing right after is that cast's, not a tick
     end
     if not GroupToken(unit) then return end -- the events fire for every unit; only a group member's count
     -- A heal over time cast (instant, or at the end of its cast): kept for its length. Its cast ends below too.
@@ -1358,7 +1462,7 @@ casts:SetScript("OnEvent", ns.Timed("heal marker: group casts", function(_, even
 end))
 local CAST_EVENTS = { "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_STOP",
                       "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED",
-                      "UNIT_SPELLCAST_SUCCEEDED", "PLAYER_ENTERING_WORLD" }
+                      "UNIT_SPELLCAST_SUCCEEDED", "UNIT_COMBAT", "PLAYER_ENTERING_WORLD" }
 
 -- After the heals setting changes, and at login.
 function HealMarker.Apply()
@@ -1523,5 +1627,6 @@ function HealMarker.Debug()
     else
         for _, line in ipairs(castLog) do out[#out + 1] = "Group cast: " .. line end
     end
+    for _, line in ipairs(HealMarker.ProbeLines()) do out[#out + 1] = line end
     return out
 end

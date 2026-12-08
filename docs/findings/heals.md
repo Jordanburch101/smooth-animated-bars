@@ -68,8 +68,24 @@ in a group (the earlier "looks good" in a dungeon may have been the shared look)
   left out; the shared look where they differ.
 
 `Heals.CastSchool` now asks the class before the spell ("not a healer" for a mage's cast, "a secret spell" for a
-healer's). Not yet seen in game: whether `UnitIsUnit` on a member's target and the members' classes and roles are
-readable there (in an instance, in combat), and the look on a druid's heals since.
+healer's). Seen in game since: a druid's cast heals in Nature. Not yet seen: which of the three gave it.
+
+## Other players' heals over time
+
+*Where:* `HealMarker.lua`, `HealMarker.Probe...`; asked for
+
+Seen in game: other players' heals over time do not show at all. The game's prediction (amountFromOthers) seems to
+leave them out, as the modern client's does. Asked for: both ways of showing them.
+1. Out of combat, from the members' buffs: another player's heal over time read off them (spell, caster, time left,
+   what its text says it heals), kept into combat until it runs out.
+2. In combat, where buffs cannot be read, from heals landing on the member (`UNIT_COMBAT` "HEAL", the school readable
+   on the player, the amount secret): a run of ticks shows the next tick coming, the secret amount handed to a bar.
+
+Neither source has been seen for other members, so first a probe in `/sab heals` (lines "Others' HoTs"): each member's
+buffs as the game gives them when it runs (how many; of those not the player's, the spell, caster, time left and heal
+read, or what is secret, or the error), and the last 10 heals landing on the player or a member (action, flag, school,
+whether the amount is secret, the time since the last on them, and since a group cast ended). Not drawn yet: to be
+built on what the probe shows in a dungeon, in and out of combat.
 
 Not yet seen in game: group heals (Prayer of Healing, Chain Heal) look right only on the caster's target, and bandages
 take the caster's class look.
