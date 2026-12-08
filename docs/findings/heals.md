@@ -84,8 +84,8 @@ leave them out, as the modern client's does. Asked for: both ways of showing the
 Neither source has been seen for other members, so first a probe in `/sab heals` (lines "Others' HoTs"): each member's
 buffs as the game gives them when it runs (how many; of those not the player's, the spell, caster, time left and heal
 read, or what is secret, or the error), and the last 10 heals landing on the player or a member (action, flag, school,
-whether the amount is secret, the time since the last on them, and since a group cast ended). Not drawn yet: to be
-built on what the probe shows in a dungeon, in and out of combat. Each `/sab heals [note]` is also kept in the saved
+whether the amount is secret, the time since the last on them, and since a group cast ended). Both were seen in game since, and the display is
+built on them (below). Each `/sab heals [note]` is also kept in the saved
 variables (`SmoothAnimatedBarsDB.healsProbe`, the last 20, with the note, time, zone and combat), read from Forever's
 `WTF\Account\*\SavedVariables\SmoothAnimatedBars.lua` after `/reload`.
 
@@ -194,6 +194,12 @@ buff, a direct heal as well) gives its look only, never a first tick; others' po
 the heals-over-time liquid after it (it had been cut square while a shield moves the health's front); no seam is drawn
 from others' liquid while it is faded out or drained; the Others' Heals colour recolours the new liquid too; a raid's
 roster changes are read once they settle (1 s), and a cast's end looks only at members heals were seen on.
+
+A second review: a member's key is the same in combat as out of it (`MemberKey`: `Heals.KeyOf`, its GUID kept per token
+as it may come back secret in combat, forgotten as the group changes); a buff's caster is the player by `IsMe` (GUIDs
+too, `UnitIsUnit` may be secret); a secret buff leaves what is known as it was; a cast ends only by an event of its own
+cast GUID (another spell pressed mid-cast fails with its own); Heal Marker turned on reads the group's buffs at once;
+the probe leaves the player's raid token and casts' successes out.
 
 Seen in game (a dungeon with a druid healer): working well. Not yet seen apart: the known amounts against the ticks,
 raid-style frames in a raid.

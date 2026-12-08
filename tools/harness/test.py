@@ -4383,6 +4383,56 @@ check(oh.eval(RUNS.format("party1")) is None and not oh.eval(HOT + ".pool.shown"
       "a heal a tick after a priest's secret spell on the member (a shield?) is not taken for a heal over time's tick")
 oh.execute("__combat = false")
 run(oh, 4)
+# From a second review. A heal over time read out of combat stays known when the member's GUID turns secret in combat.
+oh.execute("""__units.party1.buffs = { { spellId = 9856, sourceUnit = 'party3', expirationTime = GetTime() + 12 } }
+    __fire('UNIT_AURA', 'party1')
+    __combat = true
+    __guidRaw = UnitGUID
+    UnitGUID = function(u) if u == 'party1' then return __secret('Player-1-00000002') end return __guidRaw(u) end""")
+run(oh, 0.3)
+check(oh.eval(HOT + ".pool.shown") and abs(oh.eval(HOT + ".run.value") - 352) < 0.01,
+      "a heal over time read out of combat stays when the member's GUID turns secret in combat")
+oh.execute("UnitGUID = __guidRaw; __combat = false; __units.party1.buffs = nil; __fire('UNIT_AURA', 'party1')")
+run(oh, 1)
+# A secret buff leaves what was known as it was.
+oh.execute("""__units.party1.buffs = { { spellId = 9856, sourceUnit = 'party3', expirationTime = GetTime() + 12 } }
+    __fire('UNIT_AURA', 'party1')""")
+run(oh, 0.5)
+oh.execute("__units.party1.buffs = { __secret() }; __fire('UNIT_AURA', 'party1')")
+run(oh, 0.5)
+check(oh.eval(HOT + ".pool.shown"), "a buff the game answers with a secret leaves the known heal over time as it was")
+oh.execute("__units.party1.buffs = nil; __fire('UNIT_AURA', 'party1')")
+run(oh, 1)
+# The player's own heal over time, its caster's comparison secret: not taken for another player's.
+oh.execute("""__units.party1.buffs = { { spellId = 9856, sourceUnit = 'raid4', expirationTime = GetTime() + 12 } }
+    __units.raid4 = { isMe = true, class = 'PRIEST' }
+    local isUnit = UnitIsUnit
+    __isUnitRaw = isUnit
+    UnitIsUnit = function(a, b) if a == 'raid4' then return __secret(true) end return isUnit(a, b) end
+    __fire('UNIT_AURA', 'party1')""")
+run(oh, 0.5)
+check(not oh.eval(HOT + ".pool.shown"),
+      "a heal over time of the player's own, UnitIsUnit secret: known for theirs by GUID, not shown as another's")
+oh.execute("UnitIsUnit = __isUnitRaw; __units.raid4 = nil; __units.party1.buffs = nil; __fire('UNIT_AURA', 'party1')")
+run(oh, 1)
+# A spell pressed during a heal's cast fails with its own cast GUID: the cast is not over until its own end.
+oh.execute("""__units.party2.class = 'PRIEST'; __unitTargets.party2 = 'party1'
+    __fire('UNIT_SPELLCAST_START', 'party2', 'Cast-V1', __secret(2061))
+    __fire('UNIT_SPELLCAST_FAILED', 'party2', 'Cast-V9', __secret(139))""")
+run(oh, 1.2)
+check(oh.eval("__ns.HealMarker.OthersSchool('party1')") == "holy",
+      "another spell failing during a healer's cast (its own cast GUID) does not end that cast")
+oh.execute("__fire('UNIT_SPELLCAST_STOP', 'party2', 'Cast-V1', __secret(2061)); __unitTargets.party2 = nil")
+run(oh, 13)
+# Heal Marker turned on: the group's heals over time are read at once, not only as their buffs change.
+oh.execute("""__units.party1.buffs = { { spellId = 9856, sourceUnit = 'party3', expirationTime = GetTime() + 12 } }
+    __settings.heals:SetValue(false)""")
+run(oh, 0.3)
+oh.execute("__settings.heals:SetValue(true)")
+run(oh, 0.5)
+check(oh.eval(HOT + ".pool.shown"), "Heal Marker turned on: a heal over time already on a member shows at once")
+oh.execute("__units.party1.buffs = nil; __fire('UNIT_AURA', 'party1')")
+run(oh, 1)
 oh.execute("__combat = false; __fire('PLAYER_REGEN_ENABLED')")
 run(oh, 5)
 # The player's own raid token: their heals are their own, whatever UnitIsUnit answers.

@@ -6,6 +6,13 @@ Sections are `### New` and `### Fixed`; skip one that would be empty.
 
 ## 1.16.3
 
+### New
+- Other players' heals over time now show on your frames, party and raid
+  frames, in their healer's look. Out of combat the addon reads exactly what
+  they still have to heal, and counts it down into the fight; heals over
+  time cast during a fight show one tick ahead, as the game keeps their
+  size hidden from addons then.
+
 ### Fixed
 - With a Bar Height set, Edit Mode's selection box now fits the taller
   player, target, focus and pet frames, so you can grab and snap them by
@@ -14,11 +21,6 @@ Sections are `### New` and `### Fixed`; skip one that would be empty.
   their healer's look (a druid's Nature, a priest's Holy) rather than the
   shared water look. Where the healers in your group differ and it can't
   tell who is healing, it still uses the shared look.
-- Other players' heals over time now show on your frames, party and raid
-  frames, in their healer's look. Out of combat the addon reads exactly what
-  they still have to heal, and counts it down into the fight; heals over
-  time cast during a fight show one tick ahead, as the game keeps their
-  size hidden from addons then.
 
 ## 1.16.2
 
