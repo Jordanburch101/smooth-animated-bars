@@ -1083,6 +1083,30 @@ hp.execute("__player.realm = 'Mockrealm'; __units.party3 = nil")
 check(any("party1: health on the way 830 (Renew 830)" in m for m in hp.eval("__ns.Heals.Debug(5)").values())
       and any("Heal marker (party health on party1)" in m for m in hp.eval("__ns.HealMarker.Debug()").values()),
       "/sab heals lists each member's heals and their markers")
+# Others' heals over time from ticks (OthersHots): the player's own heals land on members too, and are no other
+# player's ticks: a heal over time of theirs ticking, and their own 3 s casts landing, the events in either order.
+RUNS = "__ns.HealMarker.OthersHots.runs[UnitGUID('{}')]"
+hp.execute("__combat = true; __fire('UNIT_COMBAT', 'party1', 'HEAL', '', __secret(55), 1)")
+run(hp, 3)
+hp.execute("__fire('UNIT_COMBAT', 'party1', 'HEAL', '', __secret(55), 1)")
+run(hp, 0.3)
+check(hp.eval("__for('party1')") > 0 and hp.eval(RUNS.format("party1")) is None and not hp.eval("__pm(1).hots.pool.shown"),
+      "the player's own Renew ticking on a member is not taken for another player's heal over time")
+for order, label in (("cast", "the cast's end first"), ("heal", "the heal first")):
+    for n in range(2):
+        if order == "cast":
+            hp.execute(f"__fire('UNIT_SPELLCAST_START', 'player', 'Cast-G{n}', 2061); "
+                       f"__fire('UNIT_SPELLCAST_STOP', 'player', 'Cast-G{n}', 2061); "
+                       "__fire('UNIT_COMBAT', 'party2', 'HEAL', '', __secret(220), 1)")
+        else:
+            hp.execute(f"__fire('UNIT_SPELLCAST_START', 'player', 'Cast-H{n}', 2061); "
+                       "__fire('UNIT_COMBAT', 'party2', 'HEAL', '', __secret(220), 1); "
+                       f"__fire('UNIT_SPELLCAST_STOP', 'player', 'Cast-H{n}', 2061)")
+        run(hp, 3)
+    check(hp.eval(RUNS.format("party2")) is None and not hp.eval("__pm(2).hots.pool.shown"),
+          f"the player's own heals cast a tick apart, landing on a member ({label}): no other player's heal over time")
+hp.execute("__combat = false")
+run(hp, 1)
 hp.execute("__settings.heals:SetValue(false)")
 run(hp, 0.3)
 check(not hp.eval("__pm(1).clip.shown") and hp.eval("__pbar(1).MyHealPredictionBar.Fill:GetAlpha()") == 1,
@@ -4328,6 +4352,16 @@ run(oh, 3)
 oh.execute("__fire('UNIT_COMBAT', 'party1', 'HEAL', '', __secret(80), 1)")
 run(oh, 0.3)
 check(not oh.eval(HOT + ".pool.shown"), "a heal landing as a healer's cast at the member ends is not taken for a tick")
+run(oh, 4)
+for n in range(2):
+    oh.execute(f"""__unitTargets.party3 = 'party1'
+        __fire('UNIT_SPELLCAST_START', 'party3', 'Cast-U{n}', __secret(5185))
+        __fire('UNIT_COMBAT', 'party1', 'HEAL', '', __secret(400), 1)
+        __fire('UNIT_SPELLCAST_STOP', 'party3', 'Cast-U{n}', __secret(5185))
+        __unitTargets.party3 = nil""")
+    run(oh, 3)
+check(oh.eval(RUNS.format("party1")) is None and not oh.eval(HOT + ".pool.shown"),
+      "nor one landing just before the cast's end comes (taken back): two such casts a tick apart are no heal over time")
 oh.execute("__combat = false; __fire('PLAYER_REGEN_ENABLED')")
 run(oh, 5)
 # The player's own raid token: their heals are their own, whatever UnitIsUnit answers.
@@ -4379,6 +4413,19 @@ check(oh.eval("""(function()
     return d.seam == nil
 end)()"""), "on a raid-style frame: BACKGROUND 1..5 under your heal's front and over the button's background, cut by "
       "masks, no seam, the button's own bar taken over")
+# Others' heals over time on a raid-style frame and on the player frame: a druid's Regrowth read off the buffs.
+oh.execute("""__heal_other('party1', 0, CompactPartyFrameMember2.otherHealPrediction)
+    __units.party1.buffs = { { spellId = 9856, sourceUnit = 'party3', expirationTime = GetTime() + 12 } }
+    __playerBuffs = { { spellId = 9856, sourceUnit = 'party3', expirationTime = GetTime() + 12 } }
+    __fire('UNIT_AURA', 'party1'); __fire('UNIT_AURA', 'player')""")
+run(oh, 0.5)
+check(oh.eval("__rm().hots.pool.shown") and oh.eval("__rm().hots.themeKey") == "nature"
+      and oh.eval("__rm().hots.seam") is None and oh.eval("__m().hots.pool.shown")
+      and abs(oh.eval("__m().hots.run.value") - 352) < 0.01,
+      "others' heals over time on a raid-style frame (no seam) and on the player frame too")
+oh.execute("__units.party1.buffs = nil; __playerBuffs = {}; __fire('UNIT_AURA', 'party1'); __fire('UNIT_AURA', 'player')")
+run(oh, 1)
+check(not oh.eval("__rm().hots.pool.shown") and not oh.eval("__m().hots.pool.shown"), "and gone with the buff")
 check(not any("Error" in m for m in chat(oh)), "no errors")
 print("== heals in other languages")
 # Forever's own text for its heals, bandages, food and drink in every language (Wowhead's tooltip API, dataEnv=16), each

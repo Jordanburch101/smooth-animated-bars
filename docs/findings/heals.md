@@ -170,9 +170,9 @@ lower, so sublevels do not seem to order liquids in separate clip frames (the mo
 `HealMarker.lua` lays a seam of the bar's colour over the edge, which looked right in game. `Marker.lua` uses the same
 sublevels and has no seam.
 
-Built on that (`HealMarker.lua`, `OthersHots`): another liquid after others' heals (`m.hots`, made the first time one
-shows on a bar, so a raid's frames do not each carry one; BORDER -2..2 on unit frames, under others' heals; with
-others' on raid-style frames, no sublevels being free there).
+Built on that (`HealMarker.lua`, `OthersHots`): another liquid after others' heals (`m.hots`, made with the marker as
+others' is: made the first time one showed, it was made in combat, where frames on the game's bars are not made;
+BORDER -2..2 on unit frames, under others' heals; with others' on raid-style frames, no sublevels being free there).
 - Known: out of combat each member's buffs are read on `UNIT_AURA` (at most every 0.25 s a member), on
   `PLAYER_REGEN_ENABLED` and `GROUP_ROSTER_UPDATE`: another player's heal over time with what its text heals
   (`Heals.HotOf`), its caster's class's look, counted down by its ticks (`Heals.TICK_INTERVAL`) into combat. A lookup
@@ -180,8 +180,12 @@ others' on raid-style frames, no sublevels being free there).
   tick and 1.5 s more since it was read or last healed (dispelled, overwritten).
 - Ticks: a heal landing on a member a tick (or two) after another, or a tick after a healer's spell landed on them
   (`HotLanded`), is a heal over time ticking: the next tick shown, the last tick's secret amount handed to the run,
-  while ticks keep coming (0.6 s grace). The look from `OthersSchool`, the school always being 1. A heal within 0.5 s of
-  a healer's cast at the member ending is that cast's; while the player's own heals are on the member, ticks are left
-  out (theirs cannot be told apart). Known amounts are shown before ticks.
+  while ticks keep coming (0.6 s grace), in combat only (out of combat the buffs say exactly). The look from
+  `OthersSchool`, the school always being 1. A heal within 0.5 s after a healer's cast at the member, or the player's
+  own cast-time spell, ended is that cast's, and one that landed 0.5 s before such a cast's end is taken back
+  (`CastEnded`: the events come in either order); while the player's own heals are on the member, ticks are left out
+  (theirs cannot be told apart). Known amounts are shown before ticks. Not tried: telling a cast's heal from a tick by
+  `UNIT_HEAL_PREDICTION` (a cast moves the prediction, a tick may not), which would also catch a healer's casts whose
+  target cannot be told (never in `casting`).
 
 Not yet seen in game: any of the display.
