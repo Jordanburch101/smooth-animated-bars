@@ -188,4 +188,5 @@ BORDER -2..2 on unit frames, under others' heals; with others' on raid-style fra
   `UNIT_HEAL_PREDICTION` (a cast moves the prediction, a tick may not), which would also catch a healer's casts whose
   target cannot be told (never in `casting`).
 
-Not yet seen in game: any of the display.
+Seen in game (a dungeon with a druid healer): working well. Not yet seen apart: the known amounts against the ticks,
+raid-style frames in a raid.
