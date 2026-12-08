@@ -27,6 +27,9 @@ is for players. This file holds the rules and the traps; the rest is in `docs/`:
   faded (alpha 0) meanwhile and given their alpha back after. Nothing is ever drawn over or faded at the game's heights.
   Also asked for: meanwhile the game's Edit Mode box (`gf.Selection`) is re-anchored to the game's frame by wider
   offsets, round ours, out of combat, and given the game's own offsets back after (`TallFrames.SyncSelection`).
+  Also asked for: the player's options inside the game's Edit Mode dialog (`EditModePanel.lua`): a `hooksecurefunc` on
+  its `UpdateExtraButtons` shows a child frame of ours that the dialog's own layout takes in, with no fields set on that
+  child or the dialog, and the colours in a flyout of ours beside it (`docs/findings/editor.md`).
   The game's colour picker (`ColorPickerFrame`) is a shared dialog, driven only through its own API as addons do
   (`SetupColorPickerAndShow`, `Hide`, `Raise`; `Editor.PickColor`): never its strata, fields or scripts.
 - **Forever assets:** game files by path often fail to load there. Use `SetColorTexture` for solid fills and

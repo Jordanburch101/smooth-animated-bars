@@ -4,6 +4,13 @@ Player-facing notes for each release. Write for players: what they can now
 do or see, and what was broken and now works. Leave out internal changes.
 Sections are `### New` and `### Fixed`; skip one that would be empty.
 
+## 1.17.0
+
+### New
+- Edit Mode's Player Frame options now include Smooth Animated Bars': the
+  health and power liquid on or off, their colours (the same tiles as the
+  editor, beside the box), their heights, and a button to the full options.
+
 ## 1.16.3
 
 ### Fixed

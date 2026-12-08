@@ -19,7 +19,7 @@ only in the mock); keep that line up to date when something is tried. The rules 
 | [power.md](power.md) | The five-second rule's build-up and the Rage Fury (curves on secret power) |
 | [other-addons.md](other-addons.md) | Bars other addons hand over (`AddBar`), faded frames, aura timers, the adaptors |
 | [taller-bars.md](taller-bars.md) | Bar Height: slicing the frame art, masks, segments, icons, texts and glows carried over |
-| [editor.md](editor.md) | The editor window, how settings are registered, the effect levels, profiles |
+| [editor.md](editor.md) | The editor window, how settings are registered, the effect levels, profiles, the options in Edit Mode's dialog |
 | [performance.md](performance.md) | What the addon costs in game, how it is measured (`/sab perf`, the bench, the rig) and what was cut |
 | [capture.md](capture.md) | `/sab capture` and its pitfalls |
 

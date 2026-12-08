@@ -121,3 +121,36 @@ change while the setup is open: its Skip puts back every profile it saw in use, 
 then from the shared ones as the shared ones were), but leaves a copy over one as copied (`Wizard.ProfileChanged`; a
 review found switching away and back had lost the Skip). A character without a surname since the realm went empty: see
 [client.md](client.md#no-realm-since-build-71037).
+
+## Edit Mode's dialog
+
+The player's bar options (Health and Power Liquid, Health and Power Colour, Health and Power Height, More Options) sit
+inside the game's Edit Mode dialog (`EditModeSystemSettingsDialog`) while the Player Frame is selected (`EditModePanel.lua`, asked for, as a
+trial outside the rule on game frames). Read from Forever's source (`Blizzard_EditMode/Shared/EditModeDialogs.lua`,
+`Blizzard_SharedXML/LayoutFrame.lua`):
+
+- The dialog has no place for an addon's settings. Its rows come from the game's tables
+  (`EditModeSettingDisplayInfoManager`), and its row templates (`EditModeSetting*Template`) send every change to
+  `EditModeManagerFrame:OnSystemSettingChange`, so ours are built from `UICheckButtonTemplate` and
+  `MinimalSliderWithSteppersTemplate` and save through `Core.SetSetting`.
+- The dialog is a `ResizeLayoutFrame`: `UpdateDialog` runs `UpdateSettings`, `UpdateButtons`, `UpdateExtraButtons`, then
+  `UpdateSizeAndAnchors`, whose `Layout` sizes the box round every shown child not opting out. Our panel, a child of the
+  dialog, is shown or hidden in a `hooksecurefunc` on `UpdateExtraButtons` (called only from `UpdateDialog`), and the
+  game's own `Layout` grows the box round it: nothing is written on the dialog. A layout at other times (an `OnShow`, a
+  child marked dirty) finds the panel as that hook left it, so it holds.
+- `Layout` reads its children's Lua fields (`ignoreInLayout`, `includeInLayout`, `layoutIndex`, `IsLayoutFrame`...).
+  None is ever set on the panel (its state is in a local table), so the game reads nothing an addon wrote there.
+
+- The colours: a swatch for each bar opens the editor's own Colour tab (`Editor.ColourPane`: the tiles, Yours, the +
+  tile, the line saying what is picked or tried) in a flyout of ours beside the dialog. Not in it: the tiles are about
+  270 tall, which would make the box taller than the game's screen at its default scale (768) with Frame Size above
+  100%, and a part of ours changing height inside the box would need the game's layout run again, which only the
+  game's code does. The flyout is parented to `UIParent`, so the dialog's layout never counts it, and it closes with
+  the panel. A menu was tried first (`MenuUtil`), and replaced by this, asked for, to look as the editor does.
+
+Seen in game (2026-12-09): the box grows round the panel on the Player Frame, the controls work, and the flyout opens
+beside the box with the editor's tiles; the swatches painted as tiles read well. Not yet seen: whether Forever counts
+any of it as taint. To try (`/console taintLog 1`, a full restart for the
+new toc file): pick the Player Frame and the Target Frame in turn, drag Frame Size, Revert Changes, save a layout, move
+an action bar, leave Edit Mode, then fight and open Edit Mode again; look for "Interface action blocked" and the taint
+log's lines naming Smooth Animated Bars.

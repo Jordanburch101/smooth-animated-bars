@@ -297,6 +297,29 @@ local THEME_GROUPS = {
     { "Outland", { "zangarmarsh", "netherstorm", "hellfire", "nagrand" } },
     { "Elements", { "fire", "frost", "honey", "lava", "cosmic", "nature", "void", "shadow" } },
 }
+-- The built-in colour choices in those groups, as a Colour tab's tiles and the Edit Mode dialog's menu
+-- (EditModePanel.lua) list them: { { name, keys } }. effect: a marker's, whose own look stands where a bar has the
+-- game's colour.
+function Editor.ThemeGroups(effect)
+    local listed, groups = {}, {}
+    for _, g in ipairs(THEME_GROUPS) do
+        for _, key in ipairs(g[2]) do listed[key] = true end
+    end
+    for i, g in ipairs(THEME_GROUPS) do
+        local keys = {}
+        for _, key in ipairs(g[2]) do
+            if key == "game" and effect then key = "default" end
+            if key == "game" or key == "default" or ns.Themes.list[key] then keys[#keys + 1] = key end
+        end
+        if i == #THEME_GROUPS then
+            for _, key in ipairs(ns.Themes.order) do
+                if not listed[key] then keys[#keys + 1] = key end
+            end
+        end
+        groups[i] = { g[1], keys }
+    end
+    return groups
+end
 local MOBS = { { "reaction", "Reaction" }, { "game", "Game Colour" }, { "class", "Mob's Class" }, { "own", "Your Class" } }
 local SCENE_LABELS = { fight = "Fight", damage = "Damage", heal = "Healing", power = "Power" }
 local EFFECT_LABELS = { waves = "Waves", swirl = "Magic Swirl", bubbles = "Bubbles", sparkles = "Sparkles",
@@ -442,7 +465,8 @@ local function Dress(t, file, blend, color, alpha)
     t:SetVertexColor(color[1], color[2], color[3], alpha)
 end
 
--- A tile's layers, made once (PaintTile paints them again, as a theme of the player's changes).
+-- A tile's layers, made once (PaintTile paints them again, as a theme of the player's changes). A tile of another size
+-- (the Edit Mode dialog's swatches) says so in tile.w and tile.h before it is first painted.
 local function TileLayers(tile)
     tile.swatch = Layer(tile, 0)
     tile.dark, tile.wisps = Layer(tile, 1), Layer(tile, 2)
@@ -450,7 +474,7 @@ local function TileLayers(tile)
     tile.glow = tile:CreateTexture(nil, "ARTWORK", nil, 4)
     tile.glow:SetTexture(MEDIA .. "Glow")
     tile.glow:SetBlendMode("ADD")
-    tile.glow:SetSize(14, TILE_H)
+    tile.glow:SetSize(14, tile.h or TILE_H)
     tile.glow:SetPoint("RIGHT", -2, 0)
     tile.tip = tile:CreateTexture(nil, "ARTWORK", nil, 5)
     tile.tip:SetWidth(1)
@@ -476,7 +500,7 @@ local function PaintTile(tile, choice, frame, kind, bar)
     -- Each texture at the scale Liquid.lua draws it on a bar (its DrawLayer calls): a vein texture repeats every 256 px
     -- across and 64 down, the second veins at 0.7 of that, the clouds at their scale (0.55) and the light ones 1.4 times
     -- that. Mapping a whole slice of a texture into the tile squeezed it (seen in game).
-    local w, h = TILE_W - 4, TILE_H - 4
+    local w, h = (tile.w or TILE_W) - 4, (tile.h or TILE_H) - 4
     local function Span(layer, k, u, v)
         layer:SetTexCoord(u, u + w * k / 256, v, v + h * k / 64)
     end
@@ -518,6 +542,10 @@ local function ChoiceName(choice, bar, f)
     if choice == "default" then return "Its Own Look" end
     return ns.Themes.Get(choice).name
 end
+-- A frame painted as a colour tile of a bar's choice (tile.w and tile.h its size, if not a tile's).
+function Editor.PaintTile(tile, choice, frame, kind) PaintTile(tile, choice, frame, kind) end
+-- A player's bar's colour choice by name, for the Edit Mode dialog's options (EditModePanel.lua).
+function Editor.ChoiceName(choice) return ChoiceName(choice, {}, {}) end
 
 local function BarOn(bar)
     return Get(bar.on) and true or false
@@ -711,43 +739,26 @@ local function ColourPane(drawer, bar, f)
         t.edges = Outline(t, { 0, 0, 0 })
         t:SetScript("OnEnter", function()
             if p.following then return end
-            ui.trying = t.name
+            Editor.trying = t.name
             ns.Core.Try(bar.color, t.key)
             p.trying:SetText("Trying " .. t.name .. ": click to keep it")
             p.trying:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
         end)
         t:SetScript("OnLeave", function()
-            ui.trying = nil
+            Editor.trying = nil
             ns.Core.Try(nil)
             p.trying:SetText(p.picked or "")
             Muted(p.trying)
         end)
         t:SetScript("OnClick", function()
             if p.following then return end
-            ui.trying = nil
+            Editor.trying = nil
             ns.Core.Try(nil)
             Set(bar.color, t.key)
         end)
         return t
     end
-    local listed, groups = {}, {}
-    for _, g in ipairs(THEME_GROUPS) do
-        for _, key in ipairs(g[2]) do listed[key] = true end
-    end
-    for i, g in ipairs(THEME_GROUPS) do
-        local keys = {}
-        for _, key in ipairs(g[2]) do
-            -- A marker's colour has its own look where a bar has the game's colour.
-            if key == "game" and bar.effect then key = "default" end
-            if key == "game" or key == "default" or ns.Themes.list[key] then keys[#keys + 1] = key end
-        end
-        if i == #THEME_GROUPS then
-            for _, key in ipairs(ns.Themes.order) do
-                if not listed[key] then keys[#keys + 1] = key end
-            end
-        end
-        groups[i] = { g[1], keys }
-    end
+    local groups = Editor.ThemeGroups(bar.effect)
     local ty = 0
     for _, g in ipairs(groups) do
         local head = Muted(Font(p.tileFrame, "GameFontNormalSmall", g[1]:upper(), "LEFT"))
@@ -1809,6 +1820,8 @@ end
 -- A new theme of the player's, from one of theirs (Copy), a built-in theme's look and colours (the "+" tile, from the
 -- bar's colour) or Amethyst's: shown on the Themes tab, picked to be changed.
 function Editor.NewTheme(from, look)
+    -- From a Colour pane outside the editor (the Edit Mode dialog's): the editor opens at Themes.
+    if not (frame and frame:IsShown()) then Editor.Open("themes") end
     local page = ui.pages.themes
     if page then LeaveTheme(page.themes) end -- before a Copy reads the theme, so a name being typed is in it
     local key = ns.Core.NewTheme(from, look)
@@ -2160,7 +2173,7 @@ function RefreshColour(p, bar, f)
     end
     p.picked = p.following and ("Following: " .. ChoiceName(ns.Core.SameChoice(bar.frame, bar.kind) or "game", bar, f))
         or ChoiceName(choice, bar, f)
-    if not ui.trying then
+    if not Editor.trying then
         p.trying:SetText(p.picked)
         Muted(p.trying)
     end
@@ -2230,7 +2243,21 @@ function Refresh()
     ApplyHeights()
     Layout()
 end
-Editor.Refresh = function() Refresh() end
+-- A frame's bar's Colour tab (id: "player"...; i: its bar), the editor's own, in a frame of another's: the Edit Mode
+-- dialog's (EditModePanel.lua). The pane, with Refresh; its height is pane.height.
+function Editor.ColourPane(parent, id, i)
+    local f = FRAMES[id]
+    local bar = f.bars[i]
+    local p = ColourPane(parent, bar, f)
+    function p.Refresh() RefreshColour(p, bar, f) end
+    return p
+end
+
+-- With the Edit Mode dialog's options (EditModePanel.lua), which can be open beside the editor.
+Editor.Refresh = function()
+    Refresh()
+    if ns.EditMode then ns.EditMode.Refresh() end
+end
 
 -- The examples show the threat colours (each enemy plate one of the three, the target Safe) only while the Combat tab
 -- is open, where they are set; elsewhere they show the colours picked and tried (Bars.threat.Color).
@@ -2252,7 +2279,7 @@ function Editor.Show(id)
     id = ALIASES[id] or id
     if not FRAMES[id] and not (TAB_BY_ID[id] and id ~= "frames") then id = "player" end
     ns.Core.Try(nil)
-    ui.trying = nil
+    Editor.trying = nil
     current = id
     tab = FRAMES[id] and "frames" or id
     if FRAMES[id] then ui.lastFrame = id end
@@ -2462,6 +2489,11 @@ end
 
 function Editor.Close()
     if frame then frame:Hide() end
+end
+
+-- A frame's spec ("player"...): its bars and sliders, for the Edit Mode dialog's options (EditModePanel.lua).
+function Editor.Frame(id)
+    return FRAMES[id]
 end
 
 -- For the tests: the window, its controls and what is shown; every setting the editor has a control for; the frames

@@ -387,6 +387,7 @@ local FONT_OBJECTS = {
     GameFontNormal = true, GameFontNormalSmall = true, GameFontNormalLarge = true, GameFontNormalHuge = true,
     GameFontHighlight = true, GameFontHighlightSmall = true, GameFontHighlightLarge = true,
     GameFontHighlightHuge = true, GameFontDisableSmall = true,
+    GameFontHighlightMedium = true, -- Edit Mode's setting rows' (Blizzard_EditMode/Shared/EditModeTemplates.xml)
     TextStatusBarText = true, WhiteLargeNumberFont = true,
 }
 function Region:CreateFontString(_, layer, template)
@@ -443,7 +444,9 @@ local ROW_TEMPLATES = {
 local TEMPLATES = { MinimalScrollBar = true, UIPanelButtonTemplate = true, UIRadioButtonTemplate = true,
                     UICheckButtonTemplate = true, MinimalSliderWithSteppersTemplate = true,
                     ButtonFrameTemplate = true, BackdropTemplate = true, RogueComboPointTemplate = true,
-                    InputBoxTemplate = true }
+                    InputBoxTemplate = true,
+                    -- The Edit Mode dialog's border and close button (Blizzard_EditMode/Shared/EditModeDialogs.xml).
+                    DialogBorderTranslucentTemplate = true, UIPanelCloseButton = true }
 -- The game's slider with steppers (Blizzard_SharedXML, MinimalSliderWithSteppersMixin): Init(value, min, max, steps),
 -- callbacks on its value changing (RegisterCallback with the mixin's Event.OnValueChanged), SetValue kept in range and
 -- calling them when the value changes, as the slider's OnValueChanged does in the client.
@@ -800,6 +803,9 @@ function strsplit(sep, s, n)
     end
     return unpack(out)
 end
+
+-- The client's shows the error and carries on; the mock's raises it, so a test sees it.
+function geterrorhandler() return function(err) error(err, 0) end end
 
 function hooksecurefunc(t, method, fn)
     local orig = t[method]
@@ -1731,18 +1737,29 @@ function MenuUtil.CreateContextMenu(owner, generator, ...)
     -- gamepad action bar's protected call is blocked (seen in game with the unit menus; Options.lua, GamepadUI).
     assert(not __gamepadUI, "ADDON_ACTION_FORBIDDEN: SetPreferredGamepadInteractTarget() (a menu opened by an addon "
         .. "under the controller interface)")
-    local root = { elements = {} }
-    local function add(e)
-        table.insert(root.elements, e)
-        return e
+    -- Every description (the root, a button, a radio) can hold others: a button with some opens them as its submenu
+    -- (its elements). A radio or button calls SetOnEnter/SetOnLeave's function as the mouse comes onto it and leaves.
+    local function Describe(d)
+        d.elements = d.elements or {}
+        local function add(e)
+            table.insert(d.elements, Describe(e))
+            return e
+        end
+        function d:CreateRadio(text, isSelected, setSelected, data)
+            assert(type(text) == "string" and type(isSelected) == "function" and type(setSelected) == "function",
+                "CreateRadio(text, isSelected, setSelected, data)")
+            return add({ kind = "radio", text = text, selected = function() return isSelected(data) end,
+                         onClick = function() return setSelected(data) end })
+        end
+        function d:CreateButton(text, fn)
+            assert(type(text) == "string" and (fn == nil or type(fn) == "function"), "CreateButton(text, callback, data)")
+            return add({ kind = "button", text = text, onClick = fn })
+        end
+        function d:SetOnEnter(fn) assert(type(fn) == "function", "SetOnEnter(function)"); d.onEnter = fn end
+        function d:SetOnLeave(fn) assert(type(fn) == "function", "SetOnLeave(function)"); d.onLeave = fn end
+        return d
     end
-    function root:CreateRadio(text, isSelected, setSelected, data)
-        assert(type(text) == "string" and type(isSelected) == "function" and type(setSelected) == "function",
-            "CreateRadio(text, isSelected, setSelected, data)")
-        return add({ kind = "radio", text = text, selected = function() return isSelected(data) end,
-                     onClick = function() return setSelected(data) end })
-    end
-    function root:CreateButton(text, fn) return add({ kind = "button", text = text, onClick = fn }) end
+    local root = Describe({})
     generator(owner, root, ...)
     __contextMenu = { owner = owner, elements = root.elements }
     return __contextMenu

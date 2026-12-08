@@ -32,6 +32,7 @@ Options.lua
 Preview.lua
 TallFrames.lua
 Editor.lua
+EditModePanel.lua
 Capture.lua
 Wizard.lua
 WhatsNewData.lua
