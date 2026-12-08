@@ -297,8 +297,7 @@ local THEME_GROUPS = {
     { "Outland", { "zangarmarsh", "netherstorm", "hellfire", "nagrand" } },
     { "Elements", { "fire", "frost", "honey", "lava", "cosmic", "nature", "void", "shadow" } },
 }
--- The built-in colour choices in those groups, as a Colour tab's tiles and the Edit Mode dialog's menu
--- (EditModePanel.lua) list them: { { name, keys } }. effect: a marker's, whose own look stands where a bar has the
+-- The built-in colour choices in those groups, as a Colour tab's tiles list them: { { name, keys } }. effect: a marker's, whose own look stands where a bar has the
 -- game's colour.
 function Editor.ThemeGroups(effect)
     local listed, groups = {}, {}
@@ -466,7 +465,7 @@ local function Dress(t, file, blend, color, alpha)
 end
 
 -- A tile's layers, made once (PaintTile paints them again, as a theme of the player's changes). A tile of another size
--- (the Edit Mode dialog's swatches) says so in tile.w and tile.h before it is first painted.
+-- (the Edit Mode dialog's swatches) says so in tile.tileW and tile.tileH before it is first painted.
 local function TileLayers(tile)
     tile.swatch = Layer(tile, 0)
     tile.dark, tile.wisps = Layer(tile, 1), Layer(tile, 2)
@@ -474,7 +473,7 @@ local function TileLayers(tile)
     tile.glow = tile:CreateTexture(nil, "ARTWORK", nil, 4)
     tile.glow:SetTexture(MEDIA .. "Glow")
     tile.glow:SetBlendMode("ADD")
-    tile.glow:SetSize(14, tile.h or TILE_H)
+    tile.glow:SetSize(14, tile.tileH or TILE_H)
     tile.glow:SetPoint("RIGHT", -2, 0)
     tile.tip = tile:CreateTexture(nil, "ARTWORK", nil, 5)
     tile.tip:SetWidth(1)
@@ -500,7 +499,7 @@ local function PaintTile(tile, choice, frame, kind, bar)
     -- Each texture at the scale Liquid.lua draws it on a bar (its DrawLayer calls): a vein texture repeats every 256 px
     -- across and 64 down, the second veins at 0.7 of that, the clouds at their scale (0.55) and the light ones 1.4 times
     -- that. Mapping a whole slice of a texture into the tile squeezed it (seen in game).
-    local w, h = (tile.w or TILE_W) - 4, (tile.h or TILE_H) - 4
+    local w, h = (tile.tileW or TILE_W) - 4, (tile.tileH or TILE_H) - 4
     local function Span(layer, k, u, v)
         layer:SetTexCoord(u, u + w * k / 256, v, v + h * k / 64)
     end
@@ -542,10 +541,14 @@ local function ChoiceName(choice, bar, f)
     if choice == "default" then return "Its Own Look" end
     return ns.Themes.Get(choice).name
 end
--- A frame painted as a colour tile of a bar's choice (tile.w and tile.h its size, if not a tile's).
+-- A frame painted as a colour tile of a bar's choice (tile.tileW and tile.tileH its size, if not a tile's).
 function Editor.PaintTile(tile, choice, frame, kind) PaintTile(tile, choice, frame, kind) end
--- A player's bar's colour choice by name, for the Edit Mode dialog's options (EditModePanel.lua).
-function Editor.ChoiceName(choice) return ChoiceName(choice, {}, {}) end
+-- A bar's colour choice by name (id: its frame, "player"...; i: the bar), for the Edit Mode dialog's options
+-- (EditModePanel.lua): "same" as the bar calls it ("Same as Yours").
+function Editor.ChoiceName(choice, id, i)
+    local f = FRAMES[id] or {}
+    return ChoiceName(choice, f.bars and f.bars[i] or {}, f)
+end
 
 local function BarOn(bar)
     return Get(bar.on) and true or false
@@ -641,7 +644,9 @@ end
 -- Every change goes into the settings, through their registered settings, and the window follows.
 local function Set(key, value)
     ns.Core.SetSetting(key, value)
-    Refresh()
+    -- The editor and the Edit Mode dialog's options, whose panes are the editor's (a value set again changes nothing,
+    -- so no setting's callback refreshes them).
+    Editor.Refresh()
 end
 
 -- A chip: a small button with a name, outlined in gold while picked.
@@ -739,20 +744,20 @@ local function ColourPane(drawer, bar, f)
         t.edges = Outline(t, { 0, 0, 0 })
         t:SetScript("OnEnter", function()
             if p.following then return end
-            Editor.trying = t.name
+            Editor.trying, Editor.tryingPane = t.name, p
             ns.Core.Try(bar.color, t.key)
             p.trying:SetText("Trying " .. t.name .. ": click to keep it")
             p.trying:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
         end)
         t:SetScript("OnLeave", function()
-            Editor.trying = nil
+            Editor.trying, Editor.tryingPane = nil, nil
             ns.Core.Try(nil)
             p.trying:SetText(p.picked or "")
             Muted(p.trying)
         end)
         t:SetScript("OnClick", function()
             if p.following then return end
-            Editor.trying = nil
+            Editor.trying, Editor.tryingPane = nil, nil
             ns.Core.Try(nil)
             Set(bar.color, t.key)
         end)
@@ -2279,7 +2284,7 @@ function Editor.Show(id)
     id = ALIASES[id] or id
     if not FRAMES[id] and not (TAB_BY_ID[id] and id ~= "frames") then id = "player" end
     ns.Core.Try(nil)
-    Editor.trying = nil
+    Editor.trying, Editor.tryingPane = nil, nil
     current = id
     tab = FRAMES[id] and "frames" or id
     if FRAMES[id] then ui.lastFrame = id end

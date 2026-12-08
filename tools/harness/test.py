@@ -7523,11 +7523,28 @@ sp.execute("SlashCmdList.SMOOTHANIMATEDBARS('')")
 run(sp, 0.3)
 check(not any("Error" in m for m in chat(sp)), "no errors")
 
-print("== the player's options in Edit Mode's dialog (EditModePanel.lua)")
+print("== our options in Edit Mode's dialog (EditModePanel.lua)")
 # The game's dialog as Forever's (Blizzard_EditMode/Shared/EditModeDialogs.lua): UpdateDialog runs its four steps in
 # this order, and its size step lays the box out round every shown child that does not opt out (ResizeLayoutMixin), by
-# reading the children's Lua fields.
+# reading the children's Lua fields. The frames carry their system and index as the game's XML gives them; the Party
+# frame answers its Raid-Style Party Frames setting.
 EDIT_MODE = """
+    Enum.EditModeSystem = { UnitFrame = 3, PersonalResourceDisplay = 21 }
+    Enum.EditModeUnitFrameSystemIndices = { Player = 1, Target = 2, Focus = 3, Party = 4, Raid = 5, Boss = 6, Arena = 7,
+                                            Pet = 8 }
+    Enum.EditModeUnitFrameSetting = { UseRaidStylePartyFrames = 5 }
+    local function sys(f, index) f.system, f.systemIndex = 3, Enum.EditModeUnitFrameSystemIndices[index] end
+    sys(PlayerFrame, 'Player'); sys(TargetFrame, 'Target'); sys(FocusFrame, 'Focus'); sys(PetFrame, 'Pet')
+    sys(PartyFrame, 'Party')
+    PersonalResourceDisplayFrame.system = Enum.EditModeSystem.PersonalResourceDisplay
+    CompactRaidFrameContainer = CreateFrame('Frame', 'CompactRaidFrameContainer', UIParent)
+    sys(CompactRaidFrameContainer, 'Raid')
+    __boss = CreateFrame('Frame', nil, UIParent); sys(__boss, 'Boss')
+    __raidStyle = false
+    function PartyFrame:GetSettingValueBool(setting)
+        assert(setting == Enum.EditModeUnitFrameSetting.UseRaidStylePartyFrames)
+        return __raidStyle
+    end
     local d = CreateFrame('Frame', 'EditModeSystemSettingsDialog', UIParent)
     d.Buttons = CreateFrame('Frame', nil, d)
     d.steps = {}
@@ -7562,29 +7579,66 @@ em.execute("""
     __dlg = EditModeSystemSettingsDialog
     __before = __keys(__dlg)
     function __laid(f) for _, c in ipairs(__dlg.laidOut or {}) do if c == f then return true end end return false end
+    -- The panels laid out in the box: which, by id.
+    function __laidIds()
+        local t = {}
+        for id, P in pairs(__ns.EditMode.State().panels) do if __laid(P.frame) then t[#t + 1] = id end end
+        table.sort(t)
+        return table.concat(t, ',')
+    end
+    function __P(id) return __ns.EditMode.State().panels[id] end
+    function __click(b) b.scripts.OnClick(b) end
+    function __clean(f)
+        return f.ignoreInLayout == nil and f.includeInLayout == nil and f.layoutIndex == nil
+            and f.includeAsLayoutChildWhenHidden == nil and f.IsLayoutFrame == nil and f.Layout == nil
+    end
 """)
-check(em.eval("__ns.EditMode.State().installed") and em.eval("__ns.EditMode.State().panel") is None,
-      "hooked at load, its panel built only when the Player Frame is first picked")
-em.execute("__dlg:AttachToSystemFrame(TargetFrame)")
-check(em.eval("__ns.EditMode.State().panel") is None, "nothing on the target's dialog")
-em.execute("__dlg:AttachToSystemFrame(PlayerFrame); __p = __ns.EditMode.State().panel")
-check(em.eval("__p ~= nil and __p.shown and __p:GetParent() == __dlg and __laid(__p)"),
-      "on the Player Frame's: shown in the dialog before its size step, so the game's layout takes it in")
-check(em.eval("__p.ignoreInLayout == nil and __p.includeInLayout == nil and __p.layoutIndex == nil"
-              " and __p.includeAsLayoutChildWhenHidden == nil and __p.IsLayoutFrame == nil and __p.Layout == nil"),
-      "with none of the fields the game's layout reads written on it")
-check(em.eval("__changed(__before, __keys(__dlg))") == "", "and nothing written on the dialog")
-em.execute("__dlg:AttachToSystemFrame(TargetFrame)")
-check(em.eval("not __p.shown and not __laid(__p)"), "hidden again, and out of the layout, on another frame's")
-em.execute("__dlg:AttachToSystemFrame(PlayerFrame); __ui = __ns.EditMode.State().ui")
-check(em.eval("__ui.checks.playerHealth.checked") is True and em.eval("__ui.sliders[1].slider.value") == 20,
+check(em.eval("__ns.EditMode.State().installed") and em.eval("next(__ns.EditMode.State().panels)") is None,
+      "hooked at load, no panel built until a frame of ours is picked")
+em.execute("__dlg:AttachToSystemFrame(__boss)")
+check(em.eval("next(__ns.EditMode.State().panels)") is None and em.eval("__ns.EditMode.State().current") is None,
+      "nothing on a frame we do not cover (Boss)")
+# Each frame of ours: the panel built from the editor's own description of it, alone in the box.
+FRAME_CASES = [("PlayerFrame", "player", "playerHealth,playerPower", 2, 2),
+               ("TargetFrame", "target", "targetHealth,targetPower,totHealth,totPower", 4, 2),
+               ("FocusFrame", "focus", "focusHealth,focusPower", 2, 2),
+               ("PetFrame", "pet", "petHealth,petPower", 2, 2),
+               ("PartyFrame", "party", "partyHealth,partyPower", 2, 2),
+               ("CompactRaidFrameContainer", "raid", "raidHealth,raidPower", 2, 0),
+               ("PersonalResourceDisplayFrame", "prd", "prdHealth,prdPower", 2, 0)]
+for gf, fid, keys, swatches, sliders in FRAME_CASES:
+    em.execute(f"__dlg:AttachToSystemFrame({gf})")
+    got = em.eval(f"(function() local t = {{}} for k in pairs(__P('{fid}').checks) do t[#t + 1] = k end"
+                  " table.sort(t) return table.concat(t, ',') end)()")
+    ok = (em.eval("__ns.EditMode.State().current") == fid and em.eval("__laidIds()") == fid
+          and em.eval(f"__P('{fid}').frame:GetParent() == __dlg and __clean(__P('{fid}').frame)")
+          and got == ",".join(sorted(keys.split(","))) and em.eval(f"#__P('{fid}').swatches") == swatches
+          and em.eval(f"#__P('{fid}').sliders") == sliders)
+    check(ok, f"{gf}: its panel alone in the box ({got}, {swatches} colours, {sliders} heights), "
+              "with none of the fields the game's layout reads")
+check(em.eval("__changed(__before, __keys(__dlg))") == "", "nothing written on the dialog")
+check(em.eval("__P('player').frame:GetHeight()") < em.eval("__P('target').frame:GetHeight()")
+      and em.eval("__P('raid').frame:GetHeight()") < em.eval("__P('player').frame:GetHeight()"),
+      "each panel as tall as its own options (Target's with its targets of target, Raid's without heights)")
+em.execute("__raidStyle = true; __dlg:AttachToSystemFrame(PartyFrame)")
+check(em.eval("__ns.EditMode.State().current") == "raid" and em.eval("__laidIds()") == "raid",
+      "Party Frames with Raid-Style Party Frames on: the Raid options, as our raid settings colour them")
+em.execute("__raidStyle = false; __dlg:AttachToSystemFrame(PartyFrame)")
+check(em.eval("__ns.EditMode.State().current") == "party", "and the Party options again with it off")
+em.execute("__dlg:AttachToSystemFrame(__boss)")
+check(em.eval("__laidIds()") == "" and em.eval("__ns.EditMode.State().current") is None,
+      "on a frame we do not cover, every panel hidden and out of the layout")
+
+# The player's panel in full.
+em.execute("__dlg:AttachToSystemFrame(PlayerFrame); __ui = __P('player')")
+check(em.eval("__ui.checks.playerHealth.checked") is True and em.eval("__ui.sliders[1].slider.value") == 20
+      and em.eval("__ui.sliders[1].label.text") == "Health Height",
       "its controls show the settings: Health Liquid on, Health Height the game's 20")
-em.execute("__ui.checks.playerHealth.scripts.OnClick(__ui.checks.playerHealth)")
+em.execute("__click(__ui.checks.playerHealth)")
 check(em.eval("__ns.Core.db.playerHealth") is False and em.eval("__settings.playerHealth:GetValue()") is False
       and em.eval("__ui.checks.playerHealth.checked") is False,
       "Health Liquid off: saved through the game's registered setting")
-em.execute("__ui.checks.playerHealth.scripts.OnClick(__ui.checks.playerHealth)")
-em.execute("__ui.sliders[1].slider:SetValue(27.4)")
+em.execute("__click(__ui.checks.playerHealth); __ui.sliders[1].slider:SetValue(27.4)")
 check(em.eval("__ns.Core.db.playerHealthHeight") == 27 and em.eval("__ui.sliders[1].value.text") == "27",
       "Health Height: a value between steps lands on one, and is saved")
 check(em.eval("__ui.sliders[2].spec.max") == 20 and em.eval("__ui.sliders[1].spec.max") == 40,
@@ -7592,20 +7646,20 @@ check(em.eval("__ui.sliders[2].spec.max") == 20 and em.eval("__ui.sliders[1].spe
 em.execute("__settings.playerHealthHeight:SetValue(20); __settings.playerPower:SetValue(false)")
 check(em.eval("__ui.sliders[1].slider.value") == 20 and em.eval("__ui.checks.playerPower.checked") is False,
       "changed elsewhere while it is open (the editor beside it): it follows")
-em.execute("__settings.playerPower:SetValue(true)")
-em.execute("__ui.more.scripts.OnClick(__ui.more)")
+em.execute("__settings.playerPower:SetValue(true); __click(__ui.more)")
 check(em.eval("SmoothAnimatedBarsEditor.shown") and em.eval("__ns.Editor.State().section") == "player",
       "More Options opens the editor at Player")
 em.execute("SmoothAnimatedBarsEditor:Hide()")
-# The colours: Health and Power Colour, each a swatch that opens the editor's Colour tab in a flyout beside the dialog.
-em.execute("function __click(b) b.scripts.OnClick(b) end; __hs = __ui.swatches[1]; __ps = __ui.swatches[2]")
-check(em.eval("__hs.key") == "healthColor" and em.eval("__hs.text.text") == "Game Colour"
-      and em.eval("__ps.key") == "powerColor", "Health and Power Colour swatches, showing the game's colour")
-em.execute("__click(__hs.box); __fly = __ui.flyout; __hp = __ui.panes[1]")
-check(em.eval("__fly.shown and __ui.flyTitle.text") == "Health Colour" and em.eval("__hp.shown")
+
+# The colours: a swatch for each bar, that opens the editor's Colour tab in a flyout beside the dialog.
+em.execute("__hs = __ui.swatches[1]; __ps = __ui.swatches[2]")
+check(em.eval("__hs.bar.color") == "healthColor" and em.eval("__hs.text.text") == "Game Colour"
+      and em.eval("__ps.bar.color") == "powerColor", "Health and Power Colour swatches, showing the game's colour")
+em.execute("__click(__hs.box); __fly = __ns.EditMode.State().fly; __hp = __fly.panes['player:1']")
+check(em.eval("__fly.frame.shown and __fly.title.text") == "Health Colour" and em.eval("__hp.shown")
       and em.eval("__hp.tiles.fire ~= nil and __hp.tiles.game ~= nil and __hp.add ~= nil"),
       "a click opens the editor's Colour tab for it beside the dialog: its tiles, Yours and its + tile")
-check(em.eval("__fly:GetParent() == UIParent and not __laid(__fly)"),
+check(em.eval("__fly.frame:GetParent() == UIParent and not __laid(__fly.frame)"),
       "the flyout is no child of the dialog, so the game's layout never counts it")
 check(em.eval("__hs.edges[1].color[2]") > 0.8, "its swatch outlined in gold while open")
 em.execute("__hp.tiles.fire.scripts.OnEnter(__hp.tiles.fire)")
@@ -7617,40 +7671,121 @@ em.execute("__hp.tiles.fire.scripts.OnEnter(__hp.tiles.fire); __click(__hp.tiles
 check(em.eval("__ns.Core.db.healthColor") == "fire" and em.eval("__settings.healthColor:GetValue()") == "fire"
       and em.eval("__hs.text.text") == em.eval("__ns.Themes.Get('fire').name") and em.eval("__hp.tiles.fire.picked"),
       "a click picks it, through the registered setting: the tile outlined, the swatch named")
-check(em.eval("__hs.box.swatch ~= nil and __hs.box.vein.file ~= nil and __hs.box.glow.h") == 22
+check(em.eval("__hs.box.tileH == 22 and __hs.box.swatch ~= nil and __hs.box.vein.file ~= nil and __hs.box.glow.h") == 22
       and em.eval("__hs.box.particle") == em.eval("__hp.tiles.fire.particle"),
       "the swatch is painted as the tiles are, the liquid's layers at its own size, Fire's sparks too")
 em.execute("__click(__ps.box)")
-check(em.eval("__ui.flyTitle.text") == "Power Colour" and em.eval("__ui.panes[2].shown") and not em.eval("__hp.shown"),
-      "Power Colour's swatch shows the power bar's tiles in its place")
+check(em.eval("__fly.title.text") == "Power Colour" and em.eval("__fly.panes['player:2'].shown")
+      and not em.eval("__hp.shown"), "Power Colour's swatch shows the power bar's tiles in its place")
 em.execute("__click(__ps.box)")
-check(not em.eval("__fly.shown"), "and a second click closes them")
+check(not em.eval("__fly.frame.shown"), "and a second click closes them")
 em.execute("__click(__hs.box); __hp.tiles.frost.scripts.OnEnter(__hp.tiles.frost); __dlg:Hide()")
-check(not em.eval("__fly.shown") and em.eval("__ns.Core.ColorChoice('player', 'health')") == "fire",
+check(not em.eval("__fly.frame.shown") and em.eval("__ns.Core.ColorChoice('player', 'health')") == "fire",
       "Edit Mode closed: the flyout goes, and a tile still tried is let go")
 em.execute("__dlg:AttachToSystemFrame(PlayerFrame); __click(__hs.box); __dlg:AttachToSystemFrame(TargetFrame)")
-check(not em.eval("__fly.shown"), "another frame picked: it goes too")
-em.execute("__dlg:AttachToSystemFrame(PlayerFrame); __click(__hs.box); __h0 = __fly:GetHeight()")
-em.execute("__click(__hp.add)")
+check(not em.eval("__fly.frame.shown"), "another frame picked: it goes too")
+em.execute("__dlg:AttachToSystemFrame(PlayerFrame); __click(__hs.box); __click(__hp.add)")
 check(em.eval("SmoothAnimatedBarsEditor.shown") and em.eval("__ns.Editor.State().section") == "themes"
       and em.eval("#__ns.Themes.custom") == 1, "+ makes a theme of the player's in the editor, at Themes")
 em.execute("__user = __ns.Themes.custom[1]; SmoothAnimatedBarsEditor:Hide(); __ns.EditMode.Refresh()")
 check(em.eval("__hp.tiles[__user] ~= nil and __hp.tiles[__user].shown"), "and it is a tile under Yours")
 em.execute("__click(__hp.tiles[__user])")
 check(em.eval("__ns.Core.db.healthColor") == em.eval("__user"), "picked from there")
-em.execute("__ns.Core.Try('powerColor', 'arcane'); __dlg:Hide()")
-check(em.eval("__ns.Core.ColorChoice('player', 'power')") == "arcane",
-      "closing never lets go of a trial nobody's tile made (the editor's, from the mouse)")
-em.execute("__ns.Core.Try(nil); __dlg:AttachToSystemFrame(PlayerFrame)")
-em.execute("__settings.healthColor:SetValue('game'); __settings.powerColor:SetValue('game')")
+# A tile of the editor's own under the mouse as Edit Mode closes: its trial is the editor's, and stays.
+em.execute("""__ns.Editor.Open('player'); __dlg:AttachToSystemFrame(PlayerFrame); __click(__hs.box)
+    __et = __ns.Editor.State().ui.pages.player.cards[2].colour.tiles.arcane
+    __et.scripts.OnEnter(__et); __dlg:Hide()""")
+check(em.eval("__ns.Core.ColorChoice('player', 'power')") == "arcane" and em.eval("__ns.Editor.trying") is not None,
+      "closing never lets go of a trial an editor tile made")
+em.execute("__et.scripts.OnLeave(__et); SmoothAnimatedBarsEditor:Hide(); __settings.healthColor:SetValue('game')")
+check(em.eval("__ns.EditMode.State().current") is None, "closed, no panel is refreshed any longer")
+# The swatch keeps the saved colour while a tile is tried, even through an update of the dialog in between.
+em.execute("""__dlg:AttachToSystemFrame(PlayerFrame); __click(__hs.box)
+    __hp.tiles.frost.scripts.OnEnter(__hp.tiles.frost); __dlg:UpdateDialog(PlayerFrame)
+    __hp.tiles.frost.scripts.OnLeave(__hp.tiles.frost)""")
+check(em.eval("__hs.text.text") == "Game Colour" and em.eval("__hs.box.particle")
+      == em.eval("__hp.tiles.game.particle"), "a tile tried never sticks on the swatch")
+# Clicking the tile already picked, the editor closed: the pane says what is picked again, not what was tried.
+em.execute("__hp.tiles.game.scripts.OnEnter(__hp.tiles.game); __click(__hp.tiles.game)")
+check(em.eval("__hp.trying.text") == "Game Colour", "the picked tile clicked again: the pane names it, not a trial")
+em.execute("__settings.playerHealth:SetValue(false)")
+check(em.eval("__hs.box.alpha") < 1 and em.eval("__ps.box.alpha") == 1, "a bar's swatch dimmed while its liquid is off")
+em.execute("__settings.playerHealth:SetValue(true); __dlg:Hide()")
+
+# The target's panel: its colours follow the player's by default, its targets of target under it, Grey When Tagged.
+em.execute("__dlg:AttachToSystemFrame(TargetFrame); __tp = __P('target')")
+check(em.eval("__tp.swatches[1].text.text") == "Same as Yours" and em.eval("__tp.swatches[3].bar.on") == "totHealth"
+      and em.eval("__tp.swatches[3].text.text") == "Same as Target",
+      "Target's colours read Same as Yours, its targets of target's Same as Target, as the editor names them")
+em.execute("__settings.healthColor:SetValue('frost')")
+check(em.eval("""(function()
+          local t = CreateFrame('Button', nil, UIParent); t:SetSize(40, 20)
+          __ns.Editor.PaintTile(t, 'frost', 'target', 'health')
+          local w = __tp.swatches[1].box
+          return t.particle ~= nil and w.particle == t.particle and w.wisps.file == t.wisps.file
+      end)()""") and em.eval("__tp.swatches[1].text.text") == "Same as Yours",
+      "following, it shows the colour it follows (Frost's, once yours is Frost)")
+em.execute("__click(__tp.swatches[1].box); __tpane = __fly.panes['target:1']")
+check(em.eval("__fly.title.text") == "Health Colour" and em.eval("__tpane.follow ~= nil and __tpane.follow.checked"),
+      "its tiles with the editor's Follow your health colour")
+em.execute("__click(__tpane.tiles.fire)")
+check(em.eval("__ns.Core.db.targetHealthColor") == "same", "following, its tiles wait, as the editor's")
+em.execute("__click(__tpane.follow)")
+check(em.eval("__ns.Core.db.targetHealthColor") == "frost" and not em.eval("__tpane.follow.checked"),
+      "Follow unticked: it keeps what it showed, now its own")
+em.execute("__click(__tpane.tiles.fire)")
+check(em.eval("__ns.Core.db.targetHealthColor") == "fire" and em.eval("__ns.Core.db.healthColor") == "frost"
+      and em.eval("__tp.swatches[1].text.text") == em.eval("__ns.Themes.Get('fire').name"),
+      "a tile picked there is the target's own")
+em.execute("__click(__tp.swatches[3].box)")
+check(em.eval("__fly.title.text") == "Target of Target Health Colour", "its targets of target's titled so")
+em.execute("__settings.targetHealthColor:SetValue('same'); __settings.healthColor:SetValue('game')")
+em.execute("__tapped = __tp.rows[1]")
+check(em.eval("__tapped.spec.key") == "targetTapped" and em.eval("__tapped.button.checked") is True
+      and em.eval("__tapped.button:IsEnabled()"), "Grey When Tagged by Others, on")
+em.execute("__settings.targetHealth:SetValue(false)")
+check(not em.eval("__tapped.button:IsEnabled()") and em.eval("__tapped.label.alpha") < 1,
+      "greyed while the target's health liquid is off, as the editor hides it then")
+em.execute("__settings.targetHealth:SetValue(true); __click(__tp.more)")
+check(em.eval("__ns.Editor.State().section") == "target", "its More Options opens the editor at Target")
+em.execute("SmoothAnimatedBarsEditor:Hide(); __dlg:AttachToSystemFrame(CompactRaidFrameContainer)")
+check(em.eval("__P('raid').swatches[1].text.text") == "Game Colour", "Raid's colours, the raid frames' own by default")
+# Raid-Style Party Frames switched in the box: the game updates the dialog (UpdateSystemSetting), not attach again.
+em.execute("__dlg:AttachToSystemFrame(PartyFrame); __raidStyle = true; __dlg:UpdateDialog(PartyFrame)")
+check(em.eval("__ns.EditMode.State().current") == "raid" and em.eval("__laidIds()") == "raid",
+      "Raid-Style Party Frames switched on in the box: the Raid options at once")
+em.execute("__raidStyle = false; __gamepadUI = true; __dlg:UpdateDialog(PartyFrame)")
+check(em.eval("__ns.EditMode.State().current") == "raid",
+      "under the controller interface the party frames are raid-style whatever the setting, as the game decides")
+em.execute("__gamepadUI = false; __dlg:UpdateDialog(PartyFrame)")
+check(em.eval("__ns.EditMode.State().current") == "party", "and Party again without it")
+em.execute("__dlg:UpdateDialog(TargetFrame)")
+check(em.eval("__ns.EditMode.State().current") == "party" and em.eval("__laidIds()") == "party",
+      "another frame's update (the game updates every frame's) leaves the box alone")
+# Without the enums: told by the game's frames.
+em.execute("__es = Enum.EditModeSystem; Enum.EditModeSystem = nil; __dlg:AttachToSystemFrame(FocusFrame)")
+check(em.eval("__ns.EditMode.State().current") == "focus", "without the game's enums, told by its frames")
+em.execute("Enum.EditModeSystem = __es")
 check(em.eval("__changed(__before, __keys(__dlg))") == "", "still nothing written on the dialog")
+
 # Edit Mode loaded after us: hooked when it loads.
 el = session()
 check(not el.eval("__ns.EditMode.State().installed"), "no dialog yet: not hooked")
 el.execute(EDIT_MODE + "; __fire('ADDON_LOADED', 'Blizzard_EditMode')")
 el.execute("EditModeSystemSettingsDialog:AttachToSystemFrame(PlayerFrame)")
-check(el.eval("__ns.EditMode.State().installed") and el.eval("__ns.EditMode.State().panel.shown"),
+check(el.eval("__ns.EditMode.State().installed") and el.eval("__ns.EditMode.State().panels.player.frame.shown"),
       "Edit Mode loaded after us: hooked then")
+# A panel that fails to build: its error shown once, the box left without one, and not built again every update.
+el.execute("""__frameFn = __ns.Editor.Frame
+    __ns.Editor.Frame = function(id) if id == 'pet' then error('broken') end return __frameFn(id) end
+    __dlg = EditModeSystemSettingsDialog""")
+first = el.eval("(pcall(__dlg.AttachToSystemFrame, __dlg, PetFrame))")
+again = el.eval("(pcall(__dlg.UpdateDialog, __dlg, PetFrame))")
+check(first is False and again is True and el.eval("__ns.EditMode.State().current") is None
+      and el.eval("__ns.EditMode.State().panels.pet") is None
+      and not el.eval("__ns.EditMode.State().panels.player.frame.shown"),
+      "a panel that fails to build: shown once as an error, then left out, the last frame's panel hidden")
+el.execute("__ns.Editor.Frame = __frameFn")
 check(not any("Error" in m for m in chat(em) + chat(el)), "no errors")
 
 if failures:

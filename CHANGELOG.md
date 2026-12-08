@@ -7,9 +7,11 @@ Sections are `### New` and `### Fixed`; skip one that would be empty.
 ## 1.17.0
 
 ### New
-- Edit Mode's Player Frame options now include Smooth Animated Bars': the
-  health and power liquid on or off, their colours (the same tiles as the
-  editor, beside the box), their heights, and a button to the full options.
+- Edit Mode's options for the Player, Target, Focus, Pet, Party and Raid
+  frames and the Personal Resource Display now include Smooth Animated
+  Bars': the health and power liquid on or off, their colours (the same
+  tiles as the editor, beside the box), their heights, and a button to the
+  full options.
 
 ## 1.16.3
 

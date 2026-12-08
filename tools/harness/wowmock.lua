@@ -1737,29 +1737,18 @@ function MenuUtil.CreateContextMenu(owner, generator, ...)
     -- gamepad action bar's protected call is blocked (seen in game with the unit menus; Options.lua, GamepadUI).
     assert(not __gamepadUI, "ADDON_ACTION_FORBIDDEN: SetPreferredGamepadInteractTarget() (a menu opened by an addon "
         .. "under the controller interface)")
-    -- Every description (the root, a button, a radio) can hold others: a button with some opens them as its submenu
-    -- (its elements). A radio or button calls SetOnEnter/SetOnLeave's function as the mouse comes onto it and leaves.
-    local function Describe(d)
-        d.elements = d.elements or {}
-        local function add(e)
-            table.insert(d.elements, Describe(e))
-            return e
-        end
-        function d:CreateRadio(text, isSelected, setSelected, data)
-            assert(type(text) == "string" and type(isSelected) == "function" and type(setSelected) == "function",
-                "CreateRadio(text, isSelected, setSelected, data)")
-            return add({ kind = "radio", text = text, selected = function() return isSelected(data) end,
-                         onClick = function() return setSelected(data) end })
-        end
-        function d:CreateButton(text, fn)
-            assert(type(text) == "string" and (fn == nil or type(fn) == "function"), "CreateButton(text, callback, data)")
-            return add({ kind = "button", text = text, onClick = fn })
-        end
-        function d:SetOnEnter(fn) assert(type(fn) == "function", "SetOnEnter(function)"); d.onEnter = fn end
-        function d:SetOnLeave(fn) assert(type(fn) == "function", "SetOnLeave(function)"); d.onLeave = fn end
-        return d
+    local root = { elements = {} }
+    local function add(e)
+        table.insert(root.elements, e)
+        return e
     end
-    local root = Describe({})
+    function root:CreateRadio(text, isSelected, setSelected, data)
+        assert(type(text) == "string" and type(isSelected) == "function" and type(setSelected) == "function",
+            "CreateRadio(text, isSelected, setSelected, data)")
+        return add({ kind = "radio", text = text, selected = function() return isSelected(data) end,
+                     onClick = function() return setSelected(data) end })
+    end
+    function root:CreateButton(text, fn) return add({ kind = "button", text = text, onClick = fn }) end
     generator(owner, root, ...)
     __contextMenu = { owner = owner, elements = root.elements }
     return __contextMenu

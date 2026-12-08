@@ -1,6 +1,9 @@
--- The player's bar options inside the game's Edit Mode dialog (EditModeSystemSettingsDialog), under its own while the
--- Player Frame is selected (asked for, as a trial: docs/findings/editor.md, "Edit Mode's dialog"): Health and Power
--- Liquid, their colours (the editor's tiles, in a flyout beside the dialog), their heights, and More Options.
+-- Our options inside the game's Edit Mode dialog (EditModeSystemSettingsDialog), under its own, for each frame of the
+-- game's we put liquid in: the Player, Target (with its target of target), Focus, Pet, Party (or Raid, with Raid-Style
+-- Party Frames on), Raid Frames and Personal Resource Display (asked for: docs/findings/editor.md, "Edit Mode's
+-- dialog"). Each frame's panel is built from the editor's own description of that frame (Editor.Frame): its bars'
+-- liquid on or off, their colours (the editor's tiles, in a flyout beside the dialog), their heights, its other rows
+-- (Grey When Tagged by Others), and More Options.
 --
 -- The dialog has no place for an addon's settings: its rows come from the game's own tables, and its row templates
 -- (EditModeSetting*Template) send every change to Edit Mode (EditModeManagerFrame:OnSystemSettingChange), so ours are
@@ -9,11 +12,12 @@
 --
 -- How it gets into the box without writing on it: the dialog is a ResizeLayoutFrame, which sizes itself round every
 -- shown child that does not opt out (ResizeLayoutMixin:Layout, in UpdateDialog's last step, UpdateSizeAndAnchors). So
--- our panel is a child of the dialog, shown or hidden in a hook on the step before (UpdateExtraButtons, only called
--- from UpdateDialog), and the game's own Layout grows the box round it. The dialog's Layout reads its children's Lua
--- fields (ignoreInLayout, includeInLayout, layoutIndex, IsLayoutFrame...): none is ever set on the panel, whose state
--- lives in the local ui instead, so the game's code reads nothing an addon wrote. Nothing is written on the dialog
--- either; hooksecurefunc leaves the game's function as it was.
+-- our panels are children of the dialog, the selected frame's shown and the others hidden in a hook on the step before
+-- (UpdateExtraButtons, only called from UpdateDialog), and the game's own Layout grows the box round the one shown. The
+-- dialog's Layout reads its children's Lua fields (ignoreInLayout, includeInLayout, layoutIndex, IsLayoutFrame...):
+-- none is ever set on a panel, whose state lives in the local tables instead, so the game's code reads nothing an
+-- addon wrote. Nothing else is written on the dialog: only the game's own hooksecurefunc wraps its UpdateExtraButtons,
+-- leaving the game's function as it was.
 
 local _, ns = ...
 
@@ -21,23 +25,69 @@ local EditMode = {}
 ns.EditMode = EditMode
 
 local W = 330   -- the dialog's extra buttons' width, under which the panel sits: the box keeps its width
-local H = 226
 local LABEL_W = 100 -- as the dialog's own setting rows: a label, then the slider beside it
 local SLIDER_W = 186
+local ROW = 32
 
--- Our state, never fields on the panel (above).
-local panel
-local ui = { checks = {}, sliders = {}, swatches = {} }
+-- Which of our frames (the editor's ids) each Edit Mode frame stands for: by its system and index (Enum.EditModeSystem,
+-- Enum.EditModeUnitFrameSystemIndices), or by the game's frame where an enum is missing. extra: another frame of ours
+-- drawn on it (the target's targets of target); raidStyle: what it is with the game's Raid-Style Party Frames on.
+local SYSTEMS = {
+    { index = "Player", global = "PlayerFrame", id = "player" },
+    { index = "Target", global = "TargetFrame", id = "target", extra = "tot" },
+    { index = "Focus", global = "FocusFrame", id = "focus" },
+    { index = "Pet", global = "PetFrame", id = "pet" },
+    { index = "Party", global = "PartyFrame", id = "party", raidStyle = "raid" },
+    { index = "Raid", global = "CompactRaidFrameContainer", id = "raid" },
+    { system = "PersonalResourceDisplay", global = "PersonalResourceDisplayFrame", id = "prd" },
+}
+
+-- Our state, never fields on the panels (above). panels[id]: { frame, checks, rows, sliders, swatches }.
+local panels = {}
+local current -- the id of the panel shown, or nil
+local failed = {} -- frames whose panel failed to build: not built again on every update (a Frame Size drag)
+local fly = { panes = {} } -- the colour flyout: frame, title, panes[pane key], open (a pane key)
 local installed = false
 
 local function Get(key) return ns.Core.Get(key) end
 
 local function Dialog() return rawget(_G, "EditModeSystemSettingsDialog") end
 
--- Whether the dialog is open on the Player Frame.
-local function OnPlayer(dialog)
-    local pf = rawget(_G, "PlayerFrame")
-    return pf ~= nil and dialog.attachedToSystem == pf
+-- Whether the game's Party Frames are raid-style: always under the controller interface, else the Party frame's own
+-- Edit Mode setting, through its read-only getter (EditModeSystemMixin:GetSettingValueBool), as the game's
+-- EditModeManagerFrame:UseRaidStylePartyFrames decides it.
+local function RaidStyle(sys)
+    if ns.Options.GamepadUI() then return true end
+    local settings = Enum and Enum.EditModeUnitFrameSetting
+    local setting = settings and settings.UseRaidStylePartyFrames
+    if setting == nil or type(sys.GetSettingValueBool) ~= "function" then return false end
+    local ok, on = pcall(sys.GetSettingValueBool, sys, setting)
+    return ok and on == true
+end
+
+-- Which of our frames the dialog's frame (sys) stands for, and the one drawn with it; nil for one we do not cover
+-- (Boss, Arena, the action bars...).
+local function FrameFor(sys)
+    if type(sys) ~= "table" then return nil end
+    local systems = Enum and Enum.EditModeSystem
+    local indices = Enum and Enum.EditModeUnitFrameSystemIndices
+    for _, s in ipairs(SYSTEMS) do
+        local hit = false
+        if s.index and systems and indices and systems.UnitFrame ~= nil and indices[s.index] ~= nil then
+            hit = sys.system == systems.UnitFrame and sys.systemIndex == indices[s.index]
+        elseif s.system and systems and systems[s.system] ~= nil then
+            hit = sys.system == systems[s.system]
+        end
+        if not hit then
+            local g = rawget(_G, s.global)
+            hit = g ~= nil and sys == g
+        end
+        if hit then
+            if s.raidStyle and RaidStyle(sys) then return s.raidStyle end
+            return s.id, s.extra
+        end
+    end
+    return nil
 end
 
 local function Font(parent, template, text)
@@ -47,77 +97,8 @@ local function Font(parent, template, text)
     return fs
 end
 
--- The bar heights' sliders: the editor's (Editor.Frame("player").sliders), so their ranges are kept in one place.
-local function HeightSpecs()
-    local f = ns.Editor and ns.Editor.Frame and ns.Editor.Frame("player")
-    return f and f.sliders or {}
-end
-local SHORT = { playerHealthHeight = "Health Height", playerPowerHeight = "Power Height" }
-
 local function Snap(spec, v)
     return math.max(spec.min, math.min(spec.max, math.floor(v + 0.5)))
-end
-
--- Its controls set from the settings: when shown, and on any change while shown (Editor.Refresh calls this).
-function EditMode.Refresh()
-    if not (panel and ui.shown) then return end
-    for key, b in pairs(ui.checks) do b:SetChecked(Get(key) and true or false) end
-    for _, s in ipairs(ui.sliders) do
-        local v = Snap(s.spec, tonumber(Get(s.spec.key)) or s.spec.min)
-        s.refreshing = true
-        if s.slider then s.slider:SetValue(v) end
-        s.refreshing = false
-        s.value:SetText(tostring(v))
-    end
-    for i, w in ipairs(ui.swatches) do
-        local choice = Get(w.key) or "game"
-        ns.Editor.PaintTile(w.box, choice, "player", w.kind)
-        w.text:SetText(ns.Editor.ChoiceName(choice))
-        local open = ui.flyout and ui.flyout:IsShown() and ui.open == i
-        for _, t in ipairs(w.edges) do
-            if open then t:SetColorTexture(1, 0.82, 0, 1) else t:SetColorTexture(0, 0, 0, 1) end
-        end
-    end
-    EditMode.RefreshFlyout()
-end
-
-local function Check(key, label, x, y)
-    local b = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-    b:SetSize(32, 32)
-    b:SetPoint("TOPLEFT", x - 5, y)
-    b:SetScript("OnClick", function()
-        ns.Core.SetSetting(key, not Get(key))
-        EditMode.Refresh()
-    end)
-    local fs = Font(panel, "GameFontHighlightMedium", label)
-    fs:SetPoint("LEFT", b, "RIGHT", 0, 0)
-    ui.checks[key] = b
-end
-
-local function Slider(spec, y)
-    local s = { spec = spec }
-    s.label = Font(panel, "GameFontHighlightMedium", SHORT[spec.key] or spec.label)
-    s.label:SetWidth(LABEL_W)
-    s.label:SetPoint("TOPLEFT", 0, y - 9)
-    s.value = Font(panel, "GameFontNormal", "")
-    local ok, slider = pcall(CreateFrame, "Frame", nil, panel, "MinimalSliderWithSteppersTemplate")
-    if ok and slider and slider.Init and slider.RegisterCallback and MinimalSliderWithSteppersMixin then
-        slider:SetSize(SLIDER_W, 32)
-        slider:SetPoint("TOPLEFT", LABEL_W + 5, y)
-        s.refreshing = true
-        slider:Init(Snap(spec, tonumber(Get(spec.key)) or spec.min), spec.min, spec.max, spec.max - spec.min)
-        s.refreshing = false
-        slider:RegisterCallback(MinimalSliderWithSteppersMixin.Event.OnValueChanged, function(_, v)
-            v = Snap(spec, v)
-            s.value:SetText(tostring(v))
-            if not s.refreshing and v ~= tonumber(Get(spec.key)) then ns.Core.SetSetting(spec.key, v) end
-        end, s)
-        s.slider = slider
-        s.value:SetPoint("LEFT", slider, "RIGHT", 6, 0)
-    else
-        s.value:SetPoint("TOPLEFT", LABEL_W + 5, y - 9)
-    end
-    ui.sliders[#ui.sliders + 1] = s
 end
 
 -- A 1 px outline round a frame, its edges returned to recolour.
@@ -135,99 +116,191 @@ local function Outline(f)
     return edges
 end
 
--- The colours: a bar's Colour tab from the editor (Editor.ColourPane: its tiles, Yours, what is picked or tried) in a
--- flyout of ours beside the dialog, one bar's at a time. Beside it, not in it: the tiles are about 270 tall, which
--- would make the box taller than the game's screen at its default scale; and the flyout is not the dialog's child,
--- so the game's layout never counts it (and its height can follow the player's own themes).
+--------------------------------------------------------------------------------
+-- The colour flyout
+--------------------------------------------------------------------------------
+
+-- The colours: a bar's Colour tab from the editor (Editor.ColourPane: its tiles, Yours, following another frame's
+-- colour where it can, what is picked or tried) in a flyout of ours beside the dialog, one bar's at a time. Beside it,
+-- not in it: the tiles are about 270 tall, which would make the box very tall (an estimate, not measured: near the
+-- screen's height at a UI scale of 1); and the flyout is not the dialog's child, so the game's layout never counts it
+-- (and its height can follow the player's own themes).
 local FLY_PAD = 16
 local function BuildFlyout()
-    local fly = CreateFrame("Frame", nil, UIParent)
-    fly:SetFrameStrata("DIALOG")
-    fly:SetFrameLevel(250) -- over the dialog (200)
-    fly:SetClampedToScreen(true)
-    fly:EnableMouse(true)
-    fly:Hide()
-    local ok, border = pcall(CreateFrame, "Frame", nil, fly, "DialogBorderTranslucentTemplate")
+    local f = CreateFrame("Frame", nil, UIParent)
+    f:SetFrameStrata("DIALOG")
+    f:SetFrameLevel(250) -- over the dialog (200)
+    f:SetClampedToScreen(true)
+    f:EnableMouse(true)
+    f:Hide()
+    local ok, border = pcall(CreateFrame, "Frame", nil, f, "DialogBorderTranslucentTemplate")
     if ok and border then
         border:SetAllPoints()
     else
-        local bg = fly:CreateTexture(nil, "BACKGROUND")
+        local bg = f:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints()
         bg:SetColorTexture(0.05, 0.05, 0.05, 0.9)
     end
-    ui.flyTitle = Font(fly, "GameFontHighlightLarge", "")
-    ui.flyTitle:SetPoint("TOP", 0, -15)
-    local close = CreateFrame("Button", nil, fly, "UIPanelCloseButton")
-    close:SetPoint("TOPRIGHT")
-    close:SetScript("OnClick", function() EditMode.CloseColour() end)
-    ui.flyClose = close
-    ui.panes = {}
-    fly:SetScript("OnHide", function()
-        -- A tile left under the mouse as the flyout goes: its colour no longer tried.
-        if ns.Editor.trying then
-            ns.Editor.trying = nil
-            ns.Core.Try(nil)
+    f:SetScript("OnShow", function() fly.shown = true end)
+    fly.title = Font(f, "GameFontHighlightLarge", "")
+    fly.title:SetPoint("TOP", 0, -15)
+    fly.close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+    fly.close:SetPoint("TOPRIGHT")
+    fly.close:SetScript("OnClick", function() EditMode.CloseColour() end)
+    f:SetScript("OnHide", function()
+        fly.shown = false
+        -- A tile of ours left under the mouse as the flyout goes: its colour no longer tried (never the editor's own).
+        local from = ns.Editor.tryingPane
+        if ns.Editor.trying and from then
+            for _, p in pairs(fly.panes) do
+                if p == from then
+                    ns.Editor.trying, ns.Editor.tryingPane = nil, nil
+                    ns.Core.Try(nil)
+                    break
+                end
+            end
         end
     end)
-    ui.flyout = fly
+    fly.frame = f
 end
 
--- The open bar's pane shown and the flyout sized round it, beside the dialog (left of it where the right has no room).
+local function FlyoutOpen() return fly.shown == true end
+
+-- The open bar's pane shown and the flyout sized round it.
 function EditMode.RefreshFlyout()
-    local fly = ui.flyout
-    if not (fly and fly:IsShown()) then return end
+    if not FlyoutOpen() then return end
     local pane
-    for i, p in pairs(ui.panes) do
-        p:SetShown(i == ui.open)
-        if i == ui.open then pane = p end
+    for key, p in pairs(fly.panes) do
+        p:SetShown(key == fly.open)
+        if key == fly.open then pane = p end
     end
     if not pane then return end
     pane.Refresh()
-    fly:SetSize(pane.width + 2 * FLY_PAD, (pane.height or 0) + 44 + FLY_PAD)
+    fly.frame:SetSize(pane.width + 2 * FLY_PAD, (pane.height or 0) + 44 + FLY_PAD)
 end
 
-function EditMode.OpenColour(i)
-    if not ui.flyout then BuildFlyout() end
-    local w = ui.swatches[i]
-    if not ui.panes[i] then
-        local pane = ns.Editor.ColourPane(ui.flyout, "player", i)
+-- Opens a swatch's tiles beside the dialog (left of it where the right has no room).
+function EditMode.OpenColour(w)
+    if not fly.frame then BuildFlyout() end
+    if not fly.panes[w.pane] then
+        local pane = ns.Editor.ColourPane(fly.frame, w.id, w.i)
         pane.width = 270
         pane:SetWidth(pane.width)
         pane:SetPoint("TOPLEFT", FLY_PAD - 6, -44)
-        ui.panes[i] = pane
+        fly.panes[w.pane] = pane
     end
-    ui.open = i
-    ui.flyTitle:SetText(w.label)
-    local fly, dialog = ui.flyout, panel:GetParent()
-    fly:ClearAllPoints()
+    fly.open = w.pane
+    fly.title:SetText(w.title)
+    local f, dialog = fly.frame, Dialog()
+    f:ClearAllPoints()
     local okR, right = pcall(dialog.GetRight, dialog)
-    local room = UIParent:GetWidth()
-    if okR and type(right) == "number" and right + 300 > room then
-        fly:SetPoint("TOPRIGHT", dialog, "TOPLEFT", 2, 0)
+    local secret = issecretvalue and issecretvalue(right)
+    if okR and not secret and type(right) == "number" and right + 300 > UIParent:GetWidth() then
+        f:SetPoint("TOPRIGHT", dialog, "TOPLEFT", 2, 0)
     else
-        fly:SetPoint("TOPLEFT", dialog, "TOPRIGHT", -2, 0)
+        f:SetPoint("TOPLEFT", dialog, "TOPRIGHT", -2, 0)
     end
-    fly:Show()
+    f:Show()
     EditMode.Refresh()
 end
 
 function EditMode.CloseColour()
-    if ui.flyout then ui.flyout:Hide() end
+    if fly.frame then fly.frame:Hide() end
     EditMode.Refresh()
 end
 
--- A colour setting's row: its name, and a swatch of what it shows (as the editor's cards have) that opens its tiles
--- beside the dialog, or closes them.
-local function Swatch(key, kind, label, y)
-    local w = { key = key, kind = kind, label = label }
-    local fs = Font(panel, "GameFontHighlightMedium", label)
+--------------------------------------------------------------------------------
+-- A frame's panel
+--------------------------------------------------------------------------------
+
+-- Its controls set from the settings: when shown, and on any change while shown (Editor.Refresh calls this).
+function EditMode.Refresh()
+    local P = current and panels[current]
+    if not P then return end
+    for key, b in pairs(P.checks) do b:SetChecked(Get(key) and true or false) end
+    for _, r in ipairs(P.rows) do
+        r.button:SetChecked(Get(r.spec.key) and true or false)
+        -- Greyed while it does nothing (Grey When Tagged with the target's health liquid off), as the editor hides it.
+        local usable = not r.spec.shown or r.spec.shown() and true or false
+        r.button:SetEnabled(usable)
+        r.label:SetAlpha(usable and 1 or 0.45)
+    end
+    for _, s in ipairs(P.sliders) do
+        local v = Snap(s.spec, tonumber(Get(s.spec.key)) or s.spec.min)
+        s.refreshing = true
+        if s.slider then s.slider:SetValue(v) end
+        s.refreshing = false
+        s.value:SetText(tostring(v))
+    end
+    for _, w in ipairs(P.swatches) do
+        -- What the bar keeps (another frame's colour it follows), named as its setting is; not a colour being tried,
+        -- which nothing repaints the swatch from when the trial ends. Dimmed while its liquid is off, as the editor's.
+        local saved = Get(w.bar.color) or "game"
+        local shows = saved == "same" and ns.Core.SameChoice(w.bar.frame, w.bar.kind) or saved
+        ns.Editor.PaintTile(w.box, shows or "game", w.bar.frame, w.bar.kind)
+        w.text:SetText(ns.Editor.ChoiceName(saved, w.id, w.i))
+        w.box:SetAlpha(Get(w.bar.on) and 1 or 0.45)
+        local open = FlyoutOpen() and fly.open == w.pane
+        for _, t in ipairs(w.edges) do
+            if open then t:SetColorTexture(1, 0.82, 0, 1) else t:SetColorTexture(0, 0, 0, 1) end
+        end
+    end
+    EditMode.RefreshFlyout()
+end
+
+local function Check(P, key, label, x, y)
+    local b = CreateFrame("CheckButton", nil, P.frame, "UICheckButtonTemplate")
+    b:SetSize(32, 32)
+    b:SetPoint("TOPLEFT", x - 5, y)
+    b:SetScript("OnClick", function()
+        ns.Core.SetSetting(key, not Get(key))
+        EditMode.Refresh()
+    end)
+    local fs = Font(P.frame, "GameFontHighlightMedium", label)
+    fs:SetPoint("LEFT", b, "RIGHT", 0, 0)
+    return b, fs
+end
+
+local function Slider(P, spec, y)
+    local s = { spec = spec }
+    s.label = Font(P.frame, "GameFontHighlightMedium", (spec.label:gsub(" Bar Height", " Height")))
+    s.label:SetWidth(LABEL_W)
+    s.label:SetPoint("TOPLEFT", 0, y - 9)
+    s.value = Font(P.frame, "GameFontNormal", "")
+    local ok, slider = pcall(CreateFrame, "Frame", nil, P.frame, "MinimalSliderWithSteppersTemplate")
+    if ok and slider and slider.Init and slider.RegisterCallback and MinimalSliderWithSteppersMixin then
+        slider:SetSize(SLIDER_W, ROW)
+        slider:SetPoint("TOPLEFT", LABEL_W + 5, y)
+        s.refreshing = true
+        slider:Init(Snap(spec, tonumber(Get(spec.key)) or spec.min), spec.min, spec.max, spec.max - spec.min)
+        s.refreshing = false
+        slider:RegisterCallback(MinimalSliderWithSteppersMixin.Event.OnValueChanged, function(_, v)
+            v = Snap(spec, v)
+            s.value:SetText(tostring(v))
+            if not s.refreshing and v ~= tonumber(Get(spec.key)) then ns.Core.SetSetting(spec.key, v) end
+        end, s)
+        s.slider = slider
+        s.value:SetPoint("LEFT", slider, "RIGHT", 6, 0)
+    else
+        s.value:SetPoint("TOPLEFT", LABEL_W + 5, y - 9)
+    end
+    P.sliders[#P.sliders + 1] = s
+end
+
+-- A bar's colour row: its name, and a swatch of what it shows (as the editor's cards have) that opens its tiles beside
+-- the dialog, or closes them. id, i: the editor's frame and the bar's place in it; prefix: the frame's name, for the
+-- flyout's title, on a frame drawn with another (the target's targets of target).
+local function Swatch(P, id, i, bar, prefix, y)
+    local w = { id = id, i = i, bar = bar, pane = id .. ":" .. i,
+                title = (prefix and prefix .. " " or "") .. bar.label .. " Colour" }
+    local fs = Font(P.frame, "GameFontHighlightMedium", bar.label .. " Colour")
     fs:SetWidth(LABEL_W)
     fs:SetPoint("TOPLEFT", 0, y - 9)
-    w.box = CreateFrame("Button", nil, panel)
+    w.box = CreateFrame("Button", nil, P.frame)
     w.box:SetPoint("TOPLEFT", LABEL_W + 5, y - 5)
     -- A colour tile of the editor's at this size (Editor.PaintTile): a still of the liquid, as in the flyout.
-    w.box.w, w.box.h = W - LABEL_W - 5, 22
-    w.box:SetSize(w.box.w, w.box.h)
+    w.box.tileW, w.box.tileH = W - LABEL_W - 5, 22
+    w.box:SetSize(w.box.tileW, w.box.tileH)
     w.edges = Outline(w.box)
     -- Over the liquid's layers (ARTWORK 0 to 5), so the name reads over any colour.
     local shade = w.box:CreateTexture(nil, "ARTWORK", nil, 6)
@@ -242,60 +315,101 @@ local function Swatch(key, kind, label, y)
     w.text:SetPoint("LEFT", 6, 0)
     w.text:SetPoint("RIGHT", -6, 0)
     w.text:SetWordWrap(false)
-    local i = #ui.swatches + 1
     w.box:SetScript("OnClick", function()
-        if ui.flyout and ui.flyout:IsShown() and ui.open == i then
+        if FlyoutOpen() and fly.open == w.pane then
             EditMode.CloseColour()
         else
-            EditMode.OpenColour(i)
+            EditMode.OpenColour(w)
         end
     end)
-    ui.swatches[i] = w
+    P.swatches[#P.swatches + 1] = w
 end
 
-local function Build(dialog)
-    panel = CreateFrame("Frame", nil, dialog)
-    panel:SetSize(W, H)
+-- One frame's part of a panel, from top: its bars' liquid, two to a line, their colours, its heights (full only) and its
+-- other rows; titled with the frame's name when drawn with another. The y below it.
+local function Section(P, id, y, full, titled)
+    local f = ns.Editor.Frame(id)
+    if titled then
+        local head = Font(P.frame, "GameFontNormalSmall", f.label:upper())
+        head:SetTextColor(0.66, 0.64, 0.60)
+        head:SetPoint("TOPLEFT", 0, y - 6)
+        y = y - 20
+    end
+    for i, bar in ipairs(f.bars) do
+        local col = (i - 1) % 2
+        P.checks[bar.on] = Check(P, bar.on, bar.label .. " Liquid", col * W / 2, y)
+        if col == 1 or i == #f.bars then y = y - (ROW + 2) end
+    end
+    for i, bar in ipairs(f.bars) do
+        Swatch(P, id, i, bar, titled and f.label, y)
+        y = y - ROW
+    end
+    if full then
+        for _, spec in ipairs(f.sliders or {}) do
+            Slider(P, spec, y)
+            y = y - ROW
+        end
+        for _, spec in ipairs(f.rows or {}) do
+            local r = { spec = spec }
+            r.button, r.label = Check(P, spec.key, spec.label, 0, y)
+            P.rows[#P.rows + 1] = r
+            y = y - ROW
+        end
+    end
+    return y
+end
+
+local function Build(dialog, id, extra)
+    local P = { checks = {}, rows = {}, sliders = {}, swatches = {} }
+    P.frame = CreateFrame("Frame", nil, dialog)
     -- One point, under the dialog's buttons (re-anchored by the game each update; ours follows them).
-    panel:SetPoint("TOPLEFT", dialog.Buttons, "BOTTOMLEFT", 0, -10)
-    panel:Hide()
+    P.frame:SetPoint("TOPLEFT", dialog.Buttons, "BOTTOMLEFT", 0, -10)
+    P.frame:Hide()
     -- A rule of solid colour, as the dialog's divider (which is a game file by path).
-    local line = panel:CreateTexture(nil, "ARTWORK")
+    local line = P.frame:CreateTexture(nil, "ARTWORK")
     line:SetColorTexture(0.6, 0.6, 0.6, 0.35)
     line:SetSize(W, 1)
     line:SetPoint("TOPLEFT", 0, -2)
-    local title = Font(panel, "GameFontNormal", "Smooth Animated Bars")
-    title:SetPoint("TOPLEFT", 0, -12)
-    Check("playerHealth", "Health Liquid", 0, -28)
-    Check("playerPower", "Power Liquid", W / 2, -28)
-    Swatch("healthColor", "health", "Health Colour", -62)
-    Swatch("powerColor", "power", "Power Colour", -94)
-    local y = -126
-    for _, spec in ipairs(HeightSpecs()) do
-        Slider(spec, y)
-        y = y - 32
-    end
-    ui.more = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    ui.more:SetSize(180, 28)
-    ui.more:SetPoint("TOPLEFT", 0, y - 6)
-    ui.more:SetText("More Options")
-    ui.more:SetScript("OnClick", function() ns.Editor.Open("player") end)
-    panel:SetScript("OnShow", EditMode.Refresh)
-    -- Its flyout goes with it (Edit Mode closed, or another frame picked).
-    panel:SetScript("OnHide", function() if ui.flyout then ui.flyout:Hide() end end)
+    Font(P.frame, "GameFontNormal", "Smooth Animated Bars"):SetPoint("TOPLEFT", 0, -12)
+    local y = Section(P, id, -28, true, false)
+    if extra then y = Section(P, extra, y - 4, false, true) end
+    P.more = CreateFrame("Button", nil, P.frame, "UIPanelButtonTemplate")
+    P.more:SetSize(180, 28)
+    P.more:SetPoint("TOPLEFT", 0, y - 6)
+    P.more:SetText("More Options")
+    P.more:SetScript("OnClick", function() ns.Editor.Open(id) end)
+    -- Its height fixed here, before the game lays the box out round it.
+    P.frame:SetSize(W, -(y - 6 - 28) + 2)
+    P.frame:SetScript("OnShow", EditMode.Refresh)
+    -- The flyout goes with it (Edit Mode closed, or another frame picked), and it is no longer refreshed.
+    P.frame:SetScript("OnHide", function()
+        if current == id then current = nil end
+        if fly.frame then fly.frame:Hide() end
+    end)
+    panels[id] = P
+    return P
 end
 
--- Before the dialog lays itself out (UpdateDialog: settings, buttons, extra buttons, then size): ours shown on the
--- Player Frame's, hidden on any other's, so the game's Layout sizes the box round it or without it.
+-- Before the dialog lays itself out (UpdateDialog: settings, buttons, extra buttons, then size): the selected frame's
+-- panel shown and every other hidden, so the game's Layout sizes the box round it, or without any.
 local function Sync(dialog, systemFrame)
     if systemFrame ~= dialog.attachedToSystem then return end
-    local want = OnPlayer(dialog)
-    if want and not panel then Build(dialog) end
-    if not panel then return end
-    -- Kept here, not asked of the panel (IsShown can answer secret on Forever).
-    ui.shown = want
-    if want then EditMode.Refresh() end
-    panel:SetShown(want)
+    local id, extra = FrameFor(dialog.attachedToSystem)
+    -- A frame whose panel failed to build is left as one we do not cover (the error was shown once).
+    if id and failed[id] then id = nil end
+    if id and not panels[id] then
+        failed[id] = true -- until it is built
+        Build(dialog, id, extra)
+        failed[id] = nil
+    end
+    current = id
+    for pid, P in pairs(panels) do
+        if pid ~= id then P.frame:Hide() end
+    end
+    if id then
+        EditMode.Refresh()
+        panels[id].frame:Show()
+    end
 end
 
 function EditMode.Install()
@@ -315,7 +429,7 @@ end
 
 -- For the tests.
 function EditMode.State()
-    return { panel = panel, ui = ui, installed = installed }
+    return { installed = installed, current = current, panels = panels, fly = fly }
 end
 
 -- Edit Mode is part of the game's interface, loaded before us; if not, it is hooked once it loads.
