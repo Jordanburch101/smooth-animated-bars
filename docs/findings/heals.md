@@ -94,6 +94,14 @@ amount secret and the school always 1 (Physical), heals over time too, so the sc
 run of them every 3.0 s (a heal over time ticking), with pairs landing together or 0.4 s apart (two heals at once).
 Not yet seen: heals landing on party members, and the buff lines.
 
+Seen in game (Maraudon, a party with a druid healer, out of combat, the saved report): every member's buffs readable,
+the others' with spell ID, caster token (party3) and expiration; a druid's Regrowth (9856) on party3 and party4 read as
+"heals 616 over 21 s" with 8.1 and 2.5 s left. Heals landing came for party1, party3 and party4 as for the player
+("HEAL", school 1, amount secret), every 3.0 s per member, some in pairs at 0.0 and 0.4 s. Seen in game in combat: every
+buff lookup threw ("Auras cannot be accessed when secret while tainted by 'SmoothAnimatedBars'"), and heals kept
+landing on the player, party1 and party2 every 3.0 s, many 0.0 to 0.5 s after some group member's cast ended (any
+cast: so only a healer's cast at that member may count a heal as its own).
+
 Not yet seen in game: group heals (Prayer of Healing, Chain Heal) look right only on the caster's target, and bandages
 take the caster's class look.
 
@@ -161,3 +169,19 @@ In game the heal marker's liquid hid the bar liquid's front and showed its own s
 lower, so sublevels do not seem to order liquids in separate clip frames (the mock does not model draw order).
 `HealMarker.lua` lays a seam of the bar's colour over the edge, which looked right in game. `Marker.lua` uses the same
 sublevels and has no seam.
+
+Built on that (`HealMarker.lua`, `OthersHots`): another liquid after others' heals (`m.hots`, made the first time one
+shows on a bar, so a raid's frames do not each carry one; BORDER -2..2 on unit frames, under others' heals; with
+others' on raid-style frames, no sublevels being free there).
+- Known: out of combat each member's buffs are read on `UNIT_AURA` (at most every 0.25 s a member), on
+  `PLAYER_REGEN_ENABLED` and `GROUP_ROSTER_UPDATE`: another player's heal over time with what its text heals
+  (`Heals.HotOf`), its caster's class's look, counted down by its ticks (`Heals.TICK_INTERVAL`) into combat. A lookup
+  that throws in combat stops the reads till combat ends. In combat one is let go when its member takes no heal for a
+  tick and 1.5 s more since it was read or last healed (dispelled, overwritten).
+- Ticks: a heal landing on a member a tick (or two) after another, or a tick after a healer's spell landed on them
+  (`HotLanded`), is a heal over time ticking: the next tick shown, the last tick's secret amount handed to the run,
+  while ticks keep coming (0.6 s grace). The look from `OthersSchool`, the school always being 1. A heal within 0.5 s of
+  a healer's cast at the member ending is that cast's; while the player's own heals are on the member, ticks are left
+  out (theirs cannot be told apart). Known amounts are shown before ticks.
+
+Not yet seen in game: any of the display.

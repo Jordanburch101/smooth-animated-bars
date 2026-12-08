@@ -4284,7 +4284,52 @@ check(any(m.endswith("heal on party1: HEAL, school 8, amount secret") for m in l
       and any(m.endswith("heal on party1: HEAL CRITICAL, school secret, amount secret, 3.0 s after the last") for m in lines)
       and not any("WOUND" in m for m in lines),
       "and lists the heals landing on members, with the time since the last, hits left out")
-oh.execute("__combat = false; __units.party1.buffs = nil")
+oh.execute("__combat = false; __units.party1.buffs = nil; __fire('UNIT_AURA', 'party1')")
+run(oh, 5) # (those two heals a tick apart were a run of ticks: over)
+# Others' heals over time shown (asked for). Out of combat, read off the member's buffs: a druid's Regrowth, 616 over
+# 21 s (7 ticks), 12 s left (4 ticks): 352 still to come, in Nature, under others' heals.
+HOT = "__pm().hots"
+oh.execute("""__spells[9856] = { 'Regrowth', 'Heals a friendly target for 1003 to 1119 and another 616 over 21 sec.' }
+    __units.party1.buffs = { { spellId = 9856, sourceUnit = 'party3', expirationTime = GetTime() + 12 } }
+    __fire('UNIT_AURA', 'party1')""")
+run(oh, 0.3)
+check(oh.eval(HOT + " ~= nil") and oh.eval(HOT + ".pool.shown") and oh.eval(HOT + ".themeKey") == "nature"
+      and abs(oh.eval(HOT + ".run.value") - 352) < 0.01,
+      "another player's heal over time read off a member's buffs: the amount still to come, in its healer's look")
+check(oh.eval("__pm().clip.shown") and oh.eval(HOT + ".liquid.layerMap.ARTWORK[1]") == "BORDER"
+      and oh.eval(HOT + ".liquid.layerMap.ARTWORK[2]") == -5, "drawn under others' heals")
+oh.execute("__combat = true")
+run(oh, 3)
+oh.execute("__fire('UNIT_COMBAT', 'party1', 'HEAL', '', __secret(88), 1)")
+run(oh, 0.3)
+check(abs(oh.eval(HOT + ".run.value") - 264) < 0.01 and oh.eval(HOT + ".pool.shown"),
+      "into combat, where buffs cannot be read, it counts down by its ticks (264 after one)")
+run(oh, 5)
+check(not oh.eval(HOT + ".pool.shown"),
+      "and is let go once its member takes no heal for a tick and more (dispelled, overwritten)")
+# In combat, with no buffs read: heals landing a tick apart are a heal over time ticking, the next tick shown.
+oh.execute("__units.party1.buffs = nil; __fire('UNIT_COMBAT', 'party1', 'HEAL', '', __secret(80), 1)")
+run(oh, 3)
+oh.execute("__fire('UNIT_COMBAT', 'party1', 'HEAL', '', __secret(80), 1)")
+run(oh, 0.3)
+check(oh.eval(HOT + ".pool.shown") and oh.eval("issecretvalue(" + HOT + ".run.value)")
+      and oh.eval(HOT + ".themeKey") == "others",
+      "in combat, heals landing a tick apart: the next tick shown, its secret amount handed on (the group's healers "
+      "differ: the shared look)")
+run(oh, 4.5)
+check(not oh.eval(HOT + ".pool.shown"), "once the ticks stop, it goes")
+# A heal just after a healer's cast at the member ended is that cast's, not a tick.
+oh.execute("""__unitTargets.party3 = 'party1'
+    __fire('UNIT_SPELLCAST_START', 'party3', 'Cast-T1', __secret(5185))
+    __fire('UNIT_SPELLCAST_STOP', 'party3', 'Cast-T1', __secret(5185))
+    __fire('UNIT_COMBAT', 'party1', 'HEAL', '', __secret(400), 1)
+    __unitTargets.party3 = nil""")
+run(oh, 3)
+oh.execute("__fire('UNIT_COMBAT', 'party1', 'HEAL', '', __secret(80), 1)")
+run(oh, 0.3)
+check(not oh.eval(HOT + ".pool.shown"), "a heal landing as a healer's cast at the member ends is not taken for a tick")
+oh.execute("__combat = false; __fire('PLAYER_REGEN_ENABLED')")
+run(oh, 5)
 # The player's own raid token: their heals are their own, whatever UnitIsUnit answers.
 oh.execute("""__units.raid4 = { isMe = true, class = 'PRIEST' }
     __spells[2050] = { 'Lesser Heal', 'Heals a friendly target for 47 to 58.' }
