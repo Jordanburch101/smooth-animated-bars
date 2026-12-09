@@ -7,12 +7,12 @@ Sections are `### New` and `### Fixed`; skip one that would be empty.
 ## 1.17.0
 
 ### New
-- Edit Mode now shows Smooth Animated Bars options when you select the
-  Player, Target, Focus, Pet, Party or Raid frames or the Personal Resource
-  Display: turn the health and power liquid on or off, pick their colours
-  from the same tiles as the editor, set the bar heights, and open the full
-  options. Target and Focus include their target of target, and Target has
-  Grey When Tagged by Others.
+- **Options in Edit Mode**: Edit Mode now shows Smooth Animated Bars options
+  when you select the Player, Target, Focus, Pet, Party or Raid frames or
+  the Personal Resource Display: turn the health and power liquid on or off,
+  pick their colours from the same tiles as the editor, set the bar heights,
+  and open the full options. Target and Focus include their target of
+  target, and Target has Grey When Tagged by Others.
 
 ## 1.16.3
 

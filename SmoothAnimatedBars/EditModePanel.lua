@@ -297,7 +297,7 @@ end
 
 -- A bar's colour row: its name, and a swatch of what it shows (as the editor's cards have) that opens its tiles beside
 -- the dialog, or closes them. id, i: the editor's frame and the bar's place in it; prefix: the frame's name, for the
--- flyout's title, on a frame drawn with another (the target's targets of target).
+-- flyout's title, on a frame drawn with another (the target's or the focus's targets of target).
 local function Swatch(P, id, i, bar, prefix, y)
     local w = { id = id, i = i, bar = bar, pane = id .. ":" .. i,
                 title = (prefix and prefix .. " " or "") .. bar.label .. " Colour" }

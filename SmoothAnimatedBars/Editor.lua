@@ -1820,8 +1820,13 @@ end
 -- A new theme of the player's, from one of theirs (Copy), a built-in theme's look and colours (the "+" tile, from the
 -- bar's colour) or Amethyst's: shown on the Themes tab, picked to be changed.
 function Editor.NewTheme(from, look)
-    -- From a Colour pane outside the editor (the Edit Mode dialog's): the editor opens at Themes.
-    if not (frame and frame:IsShown()) then Editor.Open("themes") end
+    -- From a Colour pane outside the editor (the Edit Mode dialog's): the editor opens at Themes, or comes to the front
+    -- if it was open behind the dialog.
+    if not (frame and frame:IsShown()) then
+        Editor.Open("themes")
+    elseif frame.Raise then
+        frame:Raise()
+    end
     local page = ui.pages.themes
     if page then LeaveTheme(page.themes) end -- before a Copy reads the theme, so a name being typed is in it
     local key = ns.Core.NewTheme(from, look)

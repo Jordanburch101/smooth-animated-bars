@@ -125,47 +125,47 @@ review found switching away and back had lost the Skip). A character without a s
 ## Edit Mode's dialog
 
 Our options sit inside the game's Edit Mode dialog (`EditModeSystemSettingsDialog`) for each frame we put liquid in
-(`EditModePanel.lua`, asked for): the Player, Target and Focus (each with its target of target, drawn on it: both
-share one set of settings, so either panel changes both), Pet, Party, Raid Frames and Personal Resource Display. Each panel is built from the editor's description of its frame
-(`Editor.Frame`): its bars' liquid, their colours, its heights where it has them, its other rows (Grey When Tagged by
-Others, greyed while it does nothing), and More Options at that frame. The selected frame is told by its `system` and
-`systemIndex` (`Enum.EditModeSystem`, `Enum.EditModeUnitFrameSystemIndices`), or by the game's frame where an enum is
-missing. With the Party frame's Raid-Style Party Frames on (its own Edit Mode setting, read through its read-only
-`GetSettingValueBool`), or the controller interface on (which makes them raid-style whatever the setting, as
-`EditModeManagerFrame:UseRaidStylePartyFrames` decides), the Raid options show instead, as our raid settings colour those frames. Boss and Arena get
-none. Read from Forever's source (`Blizzard_EditMode/Shared/EditModeDialogs.lua`,
-`Blizzard_SharedXML/LayoutFrame.lua`):
+(`EditModePanel.lua`, asked for): the Player, Target and Focus (each with its target of target, drawn on it: both share
+one set of settings, so either panel changes both), Pet, Party, Raid Frames and Personal Resource Display. Each panel is
+built from the editor's description of its frame (`Editor.Frame`): its bars' liquid, their colours, its heights where it
+has them, its other rows (Grey When Tagged by Others, greyed while it does nothing), and More Options at that frame. The
+selected frame is told by its `system` and `systemIndex` (`Enum.EditModeSystem`, `Enum.EditModeUnitFrameSystemIndices`),
+or by the game's frame where an enum is missing. With the Party frame's Raid-Style Party Frames on (its own Edit Mode
+setting, read through its read-only `GetSettingValueBool`), or the controller interface on (which makes them raid-style
+whatever the setting, as `EditModeManagerFrame:UseRaidStylePartyFrames` decides), the Raid options show instead, as our
+raid settings colour those frames. Boss and Arena get none. Read from Forever's source
+(`Blizzard_EditMode/Shared/EditModeDialogs.lua`, `Blizzard_SharedXML/LayoutFrame.lua`):
 
 - The dialog has no place for an addon's settings. Its rows come from the game's tables
   (`EditModeSettingDisplayInfoManager`), and its row templates (`EditModeSetting*Template`) send every change to
   `EditModeManagerFrame:OnSystemSettingChange`, so ours are built from `UICheckButtonTemplate` and
   `MinimalSliderWithSteppersTemplate` and save through `Core.SetSetting`.
 - The dialog is a `ResizeLayoutFrame`: `UpdateDialog` runs `UpdateSettings`, `UpdateButtons`, `UpdateExtraButtons`, then
-  `UpdateSizeAndAnchors`, whose `Layout` sizes the box round every shown child not opting out. The selected frame's panel, a
-  child of the dialog, is shown and every other hidden in a `hooksecurefunc` on `UpdateExtraButtons` (called only from `UpdateDialog`), and the
-  game's own `Layout` grows the box round it. Nothing else is written on the dialog: only the game's
-  `hooksecurefunc` wraps its `UpdateExtraButtons`. A layout at other times (an `OnShow`, a
-  child marked dirty) finds the panel as that hook left it, so it holds.
+  `UpdateSizeAndAnchors`, whose `Layout` sizes the box round every shown child not opting out. The selected frame's
+  panel, a child of the dialog, is shown and every other hidden in a `hooksecurefunc` on `UpdateExtraButtons` (called
+  only from `UpdateDialog`), and the game's own `Layout` grows the box round it. Nothing else is written on the dialog:
+  only the game's `hooksecurefunc` wraps its `UpdateExtraButtons`. A layout at other times (an `OnShow`, a child marked
+  dirty) finds the panel as that hook left it, so it holds.
 - `Layout` reads its children's Lua fields (`ignoreInLayout`, `includeInLayout`, `layoutIndex`, `IsLayoutFrame`...).
   None is ever set on the panel (its state is in a local table), so the game reads nothing an addon wrote there.
 
 - The colours: a swatch for each bar opens the editor's own Colour tab (`Editor.ColourPane`: the tiles, Yours, the +
   tile, the line saying what is picked or tried) in a flyout of ours beside the dialog. Not in it: the tiles are about
   270 tall, which would make the box very tall (an estimate, not measured: near the screen's height at a UI scale of 1,
-  where UIParent is 768 tall), and a part of ours changing height inside the box would need the game's layout run again, which only the
-  game's code does. The flyout is parented to `UIParent`, so the dialog's layout never counts it, and it closes with
-  the panel. A menu was tried first (`MenuUtil`), and replaced by this, asked for, to look as the editor does.
+  where UIParent is 768 tall), and a part of ours changing height inside the box would need the game's layout run again,
+  which only the game's code does. The flyout is parented to `UIParent`, so the dialog's layout never counts it, and it
+  closes with the panel. A menu was tried first (`MenuUtil`), and replaced by this, asked for, to look as the editor
+  does.
 
 - Read from the source, not yet seen in game: the dialog's `OnKeyDown` (Escape clicks its close button, other keys go
   to the selected frame) may take keys while the flyout or the editor (opened from More Options or the + tile, raised
   over the dialog) is in front.
 
-Seen in game (2026-12-09), on the Player Frame: the box grows round the panel, the controls work, and the flyout opens
-beside the box with the editor's tiles; the swatches painted as tiles read well. Not yet seen: the other frames' panels
-(Target's is the tallest, 380 against the Player's 226, and Focus's 348, with their targets of target; Raid's and the
-Personal Resource Display's are 162, but the Raid box, and Party's with Raid-Style on, already hold many rows of the
-game's: whether each box still fits the screen), the Raid-Style Party Frames switch, and
-whether Forever counts any of it as taint. To try (`/console taintLog 1`, a full restart for the
-new toc file): pick the Player Frame and the Target Frame in turn, drag Frame Size, Revert Changes, save a layout, move
-an action bar, leave Edit Mode, then fight and open Edit Mode again; look for "Interface action blocked" and the taint
-log's lines naming Smooth Animated Bars.
+Seen in game (2026-12-09): on the Player Frame the box grows round the panel, the controls work, and the flyout opens
+beside the box with the editor's tiles, the swatches painted as tiles reading well; the other frames' panels show with
+no errors. Not yet seen: whether each box still fits the screen (Target's panel is the tallest, 380 against the Player's
+226, and Focus's 348, with their targets of target; Raid's and the Personal Resource Display's are 162, but the Raid
+box, and Party's with Raid-Style on, already hold many rows of the game's), the Raid-Style Party Frames switch, and
+whether Forever counts any of it as taint. To try (`/console taintLog 1`): pick the Player Frame and the Target Frame in
+turn, drag Frame Size, Revert Changes, save a layout, move an action bar, leave Edit Mode, then fight and open Edit Mode
+again; look for "Interface action blocked" and the taint log's lines naming Smooth Animated Bars.

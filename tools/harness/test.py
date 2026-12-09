@@ -7693,6 +7693,11 @@ check(not em.eval("__fly.frame.shown"), "another frame picked: it goes too")
 em.execute("__dlg:AttachToSystemFrame(PlayerFrame); __click(__hs.box); __click(__hp.add)")
 check(em.eval("SmoothAnimatedBarsEditor.shown") and em.eval("__ns.Editor.State().section") == "themes"
       and em.eval("#__ns.Themes.custom") == 1, "+ makes a theme of the player's in the editor, at Themes")
+# The editor already open behind the dialog: + brings it to the front.
+em.execute("__r0 = SmoothAnimatedBarsEditor.raised or 0; __click(__hp.add)")
+check((em.eval("SmoothAnimatedBarsEditor.raised") or 0) > em.eval("__r0") and em.eval("#__ns.Themes.custom") == 2,
+      "+ with the editor already open behind the dialog: a new theme, the editor raised to show it")
+em.execute("__ns.Core.DeleteTheme(__ns.Themes.custom[2])")
 em.execute("__user = __ns.Themes.custom[1]; SmoothAnimatedBarsEditor:Hide(); __ns.EditMode.Refresh()")
 check(em.eval("__hp.tiles[__user] ~= nil and __hp.tiles[__user].shown"), "and it is a tile under Yours")
 em.execute("__click(__hp.tiles[__user])")
