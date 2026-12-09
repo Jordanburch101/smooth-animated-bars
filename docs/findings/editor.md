@@ -125,8 +125,8 @@ review found switching away and back had lost the Skip). A character without a s
 ## Edit Mode's dialog
 
 Our options sit inside the game's Edit Mode dialog (`EditModeSystemSettingsDialog`) for each frame we put liquid in
-(`EditModePanel.lua`, asked for): the Player, Target (with its targets of target, drawn on it), Focus, Pet, Party, Raid
-Frames and Personal Resource Display. Each panel is built from the editor's description of its frame
+(`EditModePanel.lua`, asked for): the Player, Target and Focus (each with its target of target, drawn on it: both
+share one set of settings, so either panel changes both), Pet, Party, Raid Frames and Personal Resource Display. Each panel is built from the editor's description of its frame
 (`Editor.Frame`): its bars' liquid, their colours, its heights where it has them, its other rows (Grey When Tagged by
 Others, greyed while it does nothing), and More Options at that frame. The selected frame is told by its `system` and
 `systemIndex` (`Enum.EditModeSystem`, `Enum.EditModeUnitFrameSystemIndices`), or by the game's frame where an enum is
@@ -156,10 +156,15 @@ none. Read from Forever's source (`Blizzard_EditMode/Shared/EditModeDialogs.lua`
   game's code does. The flyout is parented to `UIParent`, so the dialog's layout never counts it, and it closes with
   the panel. A menu was tried first (`MenuUtil`), and replaced by this, asked for, to look as the editor does.
 
+- Read from the source, not yet seen in game: the dialog's `OnKeyDown` (Escape clicks its close button, other keys go
+  to the selected frame) may take keys while the flyout or the editor (opened from More Options or the + tile, raised
+  over the dialog) is in front.
+
 Seen in game (2026-12-09), on the Player Frame: the box grows round the panel, the controls work, and the flyout opens
 beside the box with the editor's tiles; the swatches painted as tiles read well. Not yet seen: the other frames' panels
-(Target's is the tallest, 380 against the Player's 226, with its targets of target: whether its box still fits the
-screen; Raid's and the Personal Resource Display's are 162), the Raid-Style Party Frames switch, and
+(Target's is the tallest, 380 against the Player's 226, and Focus's 348, with their targets of target; Raid's and the
+Personal Resource Display's are 162, but the Raid box, and Party's with Raid-Style on, already hold many rows of the
+game's: whether each box still fits the screen), the Raid-Style Party Frames switch, and
 whether Forever counts any of it as taint. To try (`/console taintLog 1`, a full restart for the
 new toc file): pick the Player Frame and the Target Frame in turn, drag Frame Size, Revert Changes, save a layout, move
 an action bar, leave Edit Mode, then fight and open Edit Mode again; look for "Interface action blocked" and the taint

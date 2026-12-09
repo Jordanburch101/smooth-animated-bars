@@ -297,28 +297,6 @@ local THEME_GROUPS = {
     { "Outland", { "zangarmarsh", "netherstorm", "hellfire", "nagrand" } },
     { "Elements", { "fire", "frost", "honey", "lava", "cosmic", "nature", "void", "shadow" } },
 }
--- The built-in colour choices in those groups, as a Colour tab's tiles list them: { { name, keys } }. effect: a marker's, whose own look stands where a bar has the
--- game's colour.
-function Editor.ThemeGroups(effect)
-    local listed, groups = {}, {}
-    for _, g in ipairs(THEME_GROUPS) do
-        for _, key in ipairs(g[2]) do listed[key] = true end
-    end
-    for i, g in ipairs(THEME_GROUPS) do
-        local keys = {}
-        for _, key in ipairs(g[2]) do
-            if key == "game" and effect then key = "default" end
-            if key == "game" or key == "default" or ns.Themes.list[key] then keys[#keys + 1] = key end
-        end
-        if i == #THEME_GROUPS then
-            for _, key in ipairs(ns.Themes.order) do
-                if not listed[key] then keys[#keys + 1] = key end
-            end
-        end
-        groups[i] = { g[1], keys }
-    end
-    return groups
-end
 local MOBS = { { "reaction", "Reaction" }, { "game", "Game Colour" }, { "class", "Mob's Class" }, { "own", "Your Class" } }
 local SCENE_LABELS = { fight = "Fight", damage = "Damage", heal = "Healing", power = "Power" }
 local EFFECT_LABELS = { waves = "Waves", swirl = "Magic Swirl", bubbles = "Bubbles", sparkles = "Sparkles",
@@ -763,7 +741,24 @@ local function ColourPane(drawer, bar, f)
         end)
         return t
     end
-    local groups = Editor.ThemeGroups(bar.effect)
+    local listed, groups = {}, {}
+    for _, g in ipairs(THEME_GROUPS) do
+        for _, key in ipairs(g[2]) do listed[key] = true end
+    end
+    for i, g in ipairs(THEME_GROUPS) do
+        local keys = {}
+        for _, key in ipairs(g[2]) do
+            -- A marker's colour has its own look where a bar has the game's colour.
+            if key == "game" and bar.effect then key = "default" end
+            if key == "game" or key == "default" or ns.Themes.list[key] then keys[#keys + 1] = key end
+        end
+        if i == #THEME_GROUPS then
+            for _, key in ipairs(ns.Themes.order) do
+                if not listed[key] then keys[#keys + 1] = key end
+            end
+        end
+        groups[i] = { g[1], keys }
+    end
     local ty = 0
     for _, g in ipairs(groups) do
         local head = Muted(Font(p.tileFrame, "GameFontNormalSmall", g[1]:upper(), "LEFT"))
@@ -2490,6 +2485,8 @@ function Editor.Open(section)
     local scale = math.min(1, (UIParent:GetHeight() - 40) / H, (UIParent:GetWidth() - 40) / W)
     frame:SetScale(scale)
     frame:Show()
+    -- Over the Edit Mode dialog and its flyout of ours when opened from there (More Options, the + tile).
+    if frame.Raise then frame:Raise() end
     Editor.Show(section or current or "player")
     return true
 end

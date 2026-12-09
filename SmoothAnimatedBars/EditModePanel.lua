@@ -1,9 +1,9 @@
 -- Our options inside the game's Edit Mode dialog (EditModeSystemSettingsDialog), under its own, for each frame of the
--- game's we put liquid in: the Player, Target (with its target of target), Focus, Pet, Party (or Raid, with Raid-Style
--- Party Frames on), Raid Frames and Personal Resource Display (asked for: docs/findings/editor.md, "Edit Mode's
--- dialog"). Each frame's panel is built from the editor's own description of that frame (Editor.Frame): its bars'
--- liquid on or off, their colours (the editor's tiles, in a flyout beside the dialog), their heights, its other rows
--- (Grey When Tagged by Others), and More Options.
+-- game's we put liquid in: the Player, Target and Focus (each with its target of target), Pet, Party (or Raid, with
+-- Raid-Style Party Frames on), Raid Frames and Personal Resource Display (asked for: docs/findings/editor.md,
+-- "Edit Mode's dialog"). Each frame's panel is built from the editor's own description of that frame (Editor.Frame):
+-- its bars' liquid on or off, their colours (the editor's tiles, in a flyout beside the dialog), their heights where it
+-- has them, its other rows (Grey When Tagged by Others), and More Options.
 --
 -- The dialog has no place for an addon's settings: its rows come from the game's own tables, and its row templates
 -- (EditModeSetting*Template) send every change to Edit Mode (EditModeManagerFrame:OnSystemSettingChange), so ours are
@@ -31,11 +31,13 @@ local ROW = 32
 
 -- Which of our frames (the editor's ids) each Edit Mode frame stands for: by its system and index (Enum.EditModeSystem,
 -- Enum.EditModeUnitFrameSystemIndices), or by the game's frame where an enum is missing. extra: another frame of ours
--- drawn on it (the target's targets of target); raidStyle: what it is with the game's Raid-Style Party Frames on.
+-- drawn on it (the target's and the focus's targets of target, which share one set of settings); raidStyle: what it
+-- is with the game's Raid-Style Party Frames on.
 local SYSTEMS = {
     { index = "Player", global = "PlayerFrame", id = "player" },
     { index = "Target", global = "TargetFrame", id = "target", extra = "tot" },
-    { index = "Focus", global = "FocusFrame", id = "focus" },
+    -- The focus's target of target takes the "tot" settings too.
+    { index = "Focus", global = "FocusFrame", id = "focus", extra = "tot" },
     { index = "Pet", global = "PetFrame", id = "pet" },
     { index = "Party", global = "PartyFrame", id = "party", raidStyle = "raid" },
     { index = "Raid", global = "CompactRaidFrameContainer", id = "raid" },
@@ -46,7 +48,8 @@ local SYSTEMS = {
 local panels = {}
 local current -- the id of the panel shown, or nil
 local failed = {} -- frames whose panel failed to build: not built again on every update (a Frame Size drag)
-local fly = { panes = {} } -- the colour flyout: frame, title, panes[pane key], open (a pane key)
+-- The colour flyout: frame, title, close, panes[pane key], open (a pane key), shown (kept by its OnShow and OnHide).
+local fly = { panes = {} }
 local installed = false
 
 local function Get(key) return ns.Core.Get(key) end
@@ -143,7 +146,10 @@ local function BuildFlyout()
     end
     f:SetScript("OnShow", function() fly.shown = true end)
     fly.title = Font(f, "GameFontHighlightLarge", "")
-    fly.title:SetPoint("TOP", 0, -15)
+    fly.title:SetPoint("TOPLEFT", 36, -15)
+    fly.title:SetPoint("TOPRIGHT", -36, -15) -- clear of the close button
+    fly.title:SetJustifyH("CENTER")
+    fly.title:SetWordWrap(false)
     fly.close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
     fly.close:SetPoint("TOPRIGHT")
     fly.close:SetScript("OnClick", function() EditMode.CloseColour() end)
@@ -239,7 +245,7 @@ function EditMode.Refresh()
         local shows = saved == "same" and ns.Core.SameChoice(w.bar.frame, w.bar.kind) or saved
         ns.Editor.PaintTile(w.box, shows or "game", w.bar.frame, w.bar.kind)
         w.text:SetText(ns.Editor.ChoiceName(saved, w.id, w.i))
-        w.box:SetAlpha(Get(w.bar.on) and 1 or 0.45)
+        w.box:SetAlpha(Get(w.bar.on) and 1 or 0.3) -- as the editor's cards' swatches
         local open = FlyoutOpen() and fly.open == w.pane
         for _, t in ipairs(w.edges) do
             if open then t:SetColorTexture(1, 0.82, 0, 1) else t:SetColorTexture(0, 0, 0, 1) end
@@ -264,8 +270,10 @@ end
 local function Slider(P, spec, y)
     local s = { spec = spec }
     s.label = Font(P.frame, "GameFontHighlightMedium", (spec.label:gsub(" Bar Height", " Height")))
-    s.label:SetWidth(LABEL_W)
-    s.label:SetPoint("TOPLEFT", 0, y - 9)
+    -- As the game's row labels (EditModeTemplates.xml): a row tall and centred in it, so a wrapped one stays inside.
+    s.label:SetSize(LABEL_W, ROW)
+    s.label:SetJustifyV("MIDDLE")
+    s.label:SetPoint("TOPLEFT", 0, y)
     s.value = Font(P.frame, "GameFontNormal", "")
     local ok, slider = pcall(CreateFrame, "Frame", nil, P.frame, "MinimalSliderWithSteppersTemplate")
     if ok and slider and slider.Init and slider.RegisterCallback and MinimalSliderWithSteppersMixin then
@@ -294,8 +302,9 @@ local function Swatch(P, id, i, bar, prefix, y)
     local w = { id = id, i = i, bar = bar, pane = id .. ":" .. i,
                 title = (prefix and prefix .. " " or "") .. bar.label .. " Colour" }
     local fs = Font(P.frame, "GameFontHighlightMedium", bar.label .. " Colour")
-    fs:SetWidth(LABEL_W)
-    fs:SetPoint("TOPLEFT", 0, y - 9)
+    fs:SetSize(LABEL_W, ROW)
+    fs:SetJustifyV("MIDDLE")
+    fs:SetPoint("TOPLEFT", 0, y)
     w.box = CreateFrame("Button", nil, P.frame)
     w.box:SetPoint("TOPLEFT", LABEL_W + 5, y - 5)
     -- A colour tile of the editor's at this size (Editor.PaintTile): a still of the liquid, as in the flyout.

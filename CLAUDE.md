@@ -28,8 +28,9 @@ is for players. This file holds the rules and the traps; the rest is in `docs/`:
   Also asked for: meanwhile the game's Edit Mode box (`gf.Selection`) is re-anchored to the game's frame by wider
   offsets, round ours, out of combat, and given the game's own offsets back after (`TallFrames.SyncSelection`).
   Also asked for: our options inside the game's Edit Mode dialog for each frame we cover (`EditModePanel.lua`): a
-  `hooksecurefunc` on its `UpdateExtraButtons` shows a child frame of ours that the dialog's own layout takes in, with no
-  fields set on that child or the dialog, the Party frame's Raid-Style setting read through its read-only
+  `hooksecurefunc` on its `UpdateExtraButtons` (the only change to the dialog: the game's own wrapper on that method)
+  shows a child frame of ours that the dialog's own layout takes in, with no fields set on that child, the Party frame's
+  Raid-Style setting read through its read-only
   `GetSettingValueBool`, and the colours in a flyout of ours beside it (`docs/findings/editor.md`).
   The game's colour picker (`ColorPickerFrame`) is a shared dialog, driven only through its own API as addons do
   (`SetupColorPickerAndShow`, `Hide`, `Raise`; `Editor.PickColor`): never its strata, fields or scripts.

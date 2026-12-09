@@ -7601,7 +7601,7 @@ check(em.eval("next(__ns.EditMode.State().panels)") is None and em.eval("__ns.Ed
 # Each frame of ours: the panel built from the editor's own description of it, alone in the box.
 FRAME_CASES = [("PlayerFrame", "player", "playerHealth,playerPower", 2, 2),
                ("TargetFrame", "target", "targetHealth,targetPower,totHealth,totPower", 4, 2),
-               ("FocusFrame", "focus", "focusHealth,focusPower", 2, 2),
+               ("FocusFrame", "focus", "focusHealth,focusPower,totHealth,totPower", 4, 2),
                ("PetFrame", "pet", "petHealth,petPower", 2, 2),
                ("PartyFrame", "party", "partyHealth,partyPower", 2, 2),
                ("CompactRaidFrameContainer", "raid", "raidHealth,raidPower", 2, 0),
@@ -7617,6 +7617,9 @@ for gf, fid, keys, swatches, sliders in FRAME_CASES:
     check(ok, f"{gf}: its panel alone in the box ({got}, {swatches} colours, {sliders} heights), "
               "with none of the fields the game's layout reads")
 check(em.eval("__changed(__before, __keys(__dlg))") == "", "nothing written on the dialog")
+check(em.eval("__P('focus').frame:GetHeight()") == em.eval("__P('target').frame:GetHeight()") - 32
+      and em.eval("__P('focus').swatches[3].bar.on") == "totHealth",
+      "Focus's with its target of target too (the same settings as Target's), without Grey When Tagged")
 check(em.eval("__P('player').frame:GetHeight()") < em.eval("__P('target').frame:GetHeight()")
       and em.eval("__P('raid').frame:GetHeight()") < em.eval("__P('player').frame:GetHeight()"),
       "each panel as tall as its own options (Target's with its targets of target, Raid's without heights)")
@@ -7631,6 +7634,8 @@ check(em.eval("__laidIds()") == "" and em.eval("__ns.EditMode.State().current") 
 
 # The player's panel in full.
 em.execute("__dlg:AttachToSystemFrame(PlayerFrame); __ui = __P('player')")
+check(em.eval("__ui.sliders[1].label.h") == 32 and em.eval("__ui.sliders[1].label.justifyV") == "MIDDLE",
+      "its labels a row tall and centred, as the game's rows', so a wrapped one stays in its row")
 check(em.eval("__ui.checks.playerHealth.checked") is True and em.eval("__ui.sliders[1].slider.value") == 20
       and em.eval("__ui.sliders[1].label.text") == "Health Height",
       "its controls show the settings: Health Liquid on, Health Height the game's 20")
@@ -7647,8 +7652,9 @@ em.execute("__settings.playerHealthHeight:SetValue(20); __settings.playerPower:S
 check(em.eval("__ui.sliders[1].slider.value") == 20 and em.eval("__ui.checks.playerPower.checked") is False,
       "changed elsewhere while it is open (the editor beside it): it follows")
 em.execute("__settings.playerPower:SetValue(true); __click(__ui.more)")
-check(em.eval("SmoothAnimatedBarsEditor.shown") and em.eval("__ns.Editor.State().section") == "player",
-      "More Options opens the editor at Player")
+check(em.eval("SmoothAnimatedBarsEditor.shown") and em.eval("__ns.Editor.State().section") == "player"
+      and (em.eval("SmoothAnimatedBarsEditor.raised") or 0) > 0,
+      "More Options opens the editor at Player, raised over the dialog")
 em.execute("SmoothAnimatedBarsEditor:Hide()")
 
 # The colours: a swatch for each bar, that opens the editor's Colour tab in a flyout beside the dialog.
@@ -7746,7 +7752,8 @@ check(em.eval("__ns.Core.db.targetHealthColor") == "fire" and em.eval("__ns.Core
       and em.eval("__tp.swatches[1].text.text") == em.eval("__ns.Themes.Get('fire').name"),
       "a tile picked there is the target's own")
 em.execute("__click(__tp.swatches[3].box)")
-check(em.eval("__fly.title.text") == "Target of Target Health Colour", "its targets of target's titled so")
+check(em.eval("__fly.title.text") == "Target of Target Health Colour" and em.eval("__fly.title:GetNumPoints()") == 2,
+      "its targets of target's titled so, between the flyout's sides clear of its close button")
 em.execute("__settings.targetHealthColor:SetValue('same'); __settings.healthColor:SetValue('game')")
 em.execute("__tapped = __tp.rows[1]")
 check(em.eval("__tapped.spec.key") == "targetTapped" and em.eval("__tapped.button.checked") is True
@@ -7779,7 +7786,15 @@ check(em.eval("__changed(__before, __keys(__dlg))") == "", "still nothing writte
 # Edit Mode loaded after us: hooked when it loads.
 el = session()
 check(not el.eval("__ns.EditMode.State().installed"), "no dialog yet: not hooked")
-el.execute(EDIT_MODE + "; __fire('ADDON_LOADED', 'Blizzard_EditMode')")
+el.execute(EDIT_MODE + """
+    __keysBefore = {}; for k, v in pairs(EditModeSystemSettingsDialog) do __keysBefore[k] = v end
+    __fire('ADDON_LOADED', 'Blizzard_EditMode')""")
+check(el.eval("""(function()
+        local d, out = EditModeSystemSettingsDialog, {}
+        for k, v in pairs(d) do if __keysBefore[k] ~= v then out[#out + 1] = tostring(k) end end
+        for k in pairs(__keysBefore) do if d[k] == nil then out[#out + 1] = '-' .. tostring(k) end end
+        return table.concat(out, ',')
+    end)()""") == "UpdateExtraButtons", "hooking changes only the dialog's UpdateExtraButtons, wrapped by hooksecurefunc")
 el.execute("EditModeSystemSettingsDialog:AttachToSystemFrame(PlayerFrame)")
 check(el.eval("__ns.EditMode.State().installed") and el.eval("__ns.EditMode.State().panels.player.frame.shown"),
       "Edit Mode loaded after us: hooked then")
