@@ -152,9 +152,9 @@ cd tools/harness; ../venv/Scripts/python gallery.py ../../SmoothAnimatedBars    
 ```
 
 The cast bar's art is `/sab capture cast` and `capture_art.py --cast`; `gallery.py ../../SmoothAnimatedBars
-../../branding/gallery cast` renders `cast.webp` and `cast_compare.png` in about a minute (the scene's name goes after
+../../branding/gallery cast` renders `cast.webp`, `casts.png` and `cast_compare.png` in about a minute (the scene's name goes after
 the output folder: in its place it is taken for the folder, and the whole gallery renders into it). To tune the cast
-bar's themes (Spellfire, Emerald, Crimson) to the game's fills, measure them with
+bar's themes (Spellfire, Emerald, Crimson, Artisan) to the game's fills, measure them with
 `castmatch.py`, which prints each against the game's fill row by row (they shade top to bottom), column by column
 (flat), with brightness, spread, hue and a score, and writes `castmatch.png` (averaged) and `castmatch_still.png` (one
 moment, its texture sharp; the game's fill above ours). A theme's fields, tables too, can be tried from the command line

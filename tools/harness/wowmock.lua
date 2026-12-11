@@ -1096,9 +1096,24 @@ function __cast(kind, dur, unit)
         cb.v, cb.casting, cb.channeling = 0, true, nil
     end
     cb:SetValue(cb.v)
-    cb:Show()
+    if trade == true and unit ~= "player" then
+        -- The target's and focus's bars are set up with showTradeSkills false: the game hides them for a trade skill
+        -- (HandleCastStart), and does not fill them.
+        cb.casting, cb.channeling = nil, nil
+        cb:Hide()
+    else
+        cb:Show()
+    end
     __fire(kind == "channel" and "UNIT_SPELLCAST_CHANNEL_START" or "UNIT_SPELLCAST_START", unit, guid, 1)
     return guid
+end
+-- After an interrupt the game holds the bar for its InterruptSparkAnim (0.1 s), then fills it to full in red
+-- (ApplyInterruptFilledState), a channel's as a cast's.
+local function InterruptFill(cb)
+    C_Timer.After(0.1, function()
+        cb.v = cb.maxV
+        cb:SetValue(cb.maxV)
+    end)
 end
 -- The cast's end as the game reports it: "done" (succeeded, then stopped), "interrupted", or a channel's "channel
 -- done" or "channel interrupted" stop.
@@ -1108,11 +1123,15 @@ function __castEnd(how, guid, unit)
     __casting[unit] = nil
     if cb.channeling or how == "channel done" or how == "channel interrupted" then
         cb.channeling = nil
-        if how == "channel interrupted" then cb:SetStatusBarTexture("ui-castingbar-interrupted") end
+        if how == "channel interrupted" then
+            cb:SetStatusBarTexture("ui-castingbar-interrupted")
+            InterruptFill(cb)
+        end
         __fire("UNIT_SPELLCAST_CHANNEL_STOP", unit, guid, 1, how == "channel interrupted" and "Player-1" or nil)
     elseif how == "interrupted" then
         cb.casting = nil
         cb:SetStatusBarTexture("ui-castingbar-interrupted")
+        InterruptFill(cb)
         __fire("UNIT_SPELLCAST_INTERRUPTED", unit, guid, 1)
         __fire("UNIT_SPELLCAST_STOP", unit, guid, 1)
     else

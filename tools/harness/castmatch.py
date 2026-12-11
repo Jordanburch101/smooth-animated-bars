@@ -1,4 +1,5 @@
-"""Measure the cast bar's liquid against the game's own fills, to match its themes to them (Spellfire, Emerald, Crimson).
+"""Measure the cast bar's liquid against the game's own fills, to match its themes to them (Spellfire, Emerald, Crimson,
+Artisan).
 
 Usage: python castmatch.py <addon dir> [out dir] [theme.field=r,g,b ...]
 e.g.   python castmatch.py SmoothAnimatedBars preview emerald.fillB=0.6,0.9,0.1 "emerald.shade={dark=0.5}"
@@ -11,8 +12,8 @@ spread, hue and saturation; with a score, the mean difference of the rows and co
 castmatch.png: each game fill above the liquid, enlarged, and castmatch_still.png: the same at one moment, its texture sharp.
 
 A field set on the command line overrides the theme for this run only (a colour as r,g,b in 0..1, anything else as a
-Lua value), so values can be tried before they are written into Themes.lua. The mock draws added light as the client
-should, but judge the end result on a screenshot from the game (CLAUDE.md, visual changes).
+Lua value), so values can be tried before they are written into Themes.lua. The mock draws added light fainter than
+the client, so judge the end result on a screenshot from the game (CLAUDE.md, visual changes).
 """
 import os
 import sys
@@ -28,7 +29,8 @@ SETS = [a for a in sys.argv[2:] if "=" in a]
 sys.argv = [sys.argv[0], ADDON, OUT, "none"]
 import gallery  # noqa: E402
 
-KINDS = [("cast", "cast-fill"), ("channel", "cast-fill-channel"), ("interrupted", "cast-fill-interrupted")]
+KINDS = [("cast", "cast-fill"), ("channel", "cast-fill-channel"), ("interrupted", "cast-fill-interrupted"),
+         ("craft", "cast-fill-craft")]
 ROWS, COLS = 11, 8
 EDGE = 0.03  # each end of the bar left out: the game's fill art rounds off there
 FRAMES, DT = 10, 0.2

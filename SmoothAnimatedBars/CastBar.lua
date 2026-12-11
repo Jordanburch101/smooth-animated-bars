@@ -82,6 +82,9 @@ end
 -- Red after an interrupt until the next cast, or until the bar has faded: only this interrupt's timer clears it, not an
 -- earlier one's running out just after a second interrupt (a review found it).
 local function Interrupted(u)
+    -- The game then fills the bar to full (ApplyInterruptFilledState), a channel's too: read as a cast's from here, so
+    -- its particles stay up through the fade rather than reading a full bar as a channel run out.
+    u.channel = false
     Show(u, "interrupted")
     u.redo = (u.redo or 0) + 1
     local redo = u.redo
@@ -135,10 +138,12 @@ local function Own(u, guid)
     return Secret(guid) or Secret(u.guid) or u.guid == nil or (guid ~= nil and guid == u.guid)
 end
 
--- A cast's stop may come just before its success, failure or interrupt (as Dots.lua and Heals.lua allow for): those
--- still count for a cast stopped this recently (a review found the landing splash lost that way round).
+-- A cast's stop may come just before its success (as Dots.lua and Heals.lua allow for): that still counts for a cast
+-- stopped this recently (a review found the landing splash lost that way round). Only its success: the game's bar
+-- never reads one, while after a stop it ignores a failure or interrupt (no longer casting) and fades gold, so the
+-- liquid does too (a later review).
 CastBar.STOP_GRACE = 0.5
-local function Ending(u, guid)
+local function Landing(u, guid)
     if u.going == "cast" then return Own(u, guid) end
     return u.stoppedAt ~= nil and GetTime() - u.stoppedAt < CastBar.STOP_GRACE and Own(u, guid)
 end
@@ -162,7 +167,7 @@ local function OnEvent(u, event, _, guid, _, interruptedBy)
         Show(u, CraftLook(u, UnitChannelInfo) and "craft" or "channel")
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
         -- A cast's completion (a channel's comes at its stop); an instant spell during it succeeds too.
-        if Ending(u, guid) then
+        if Landing(u, guid) then
             u.going, u.stoppedAt = nil, nil
             Splash(u, CastBar.FINISH)
         end
@@ -179,7 +184,7 @@ local function OnEvent(u, event, _, guid, _, interruptedBy)
         else
             Splash(u, CastBar.FINISH)
         end
-    elseif Ending(u, guid) then
+    elseif u.going == "cast" and Own(u, guid) then
         -- Interrupted, or failed: the game shows both alike, only for the cast going (HandleInterruptOrSpellFailed:
         -- another spell pressed during a cast fails with its own GUID, and the cast goes on; a channel's interrupt
         -- comes at its stop).

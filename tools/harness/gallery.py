@@ -1255,6 +1255,7 @@ CAST_SCRIPT = [(0.2, "cast", "Fireball", 2.0, "done"), (3.3, "channel", "Arcane 
                (6.8, "craft", "Runecloth Bandage", 2.6, "done"), (10.3, "cast", "Frostbolt", 2.2, "interrupted")]
 CAST_CUT = 0.55     # how far the Frostbolt gets
 CAST_HOLD, CAST_FADE = 0.3, 0.5
+CAST_FILL = 0.1  # an interrupted bar is filled to full in red this long after (its InterruptSparkAnim)
 CAST_LOOP = 13.6
 # The still (casts.png): each look caught mid-cast, { kind, spell, label, how far along }.
 CAST_LOOKS = [("cast", "Fireball", "Cast", 0.8), ("channel", "Arcane Missiles", "Channel", 0.55),
@@ -1300,7 +1301,7 @@ def cast_art():
         raise SystemExit("No cast bar art: run /sab capture cast in game, then tools/capture_art.py --cast.")
     out = {}
     for name in ("cast-textbox", "cast-bg", "cast-border", "cast-spark", "cast-fill", "cast-fill-channel",
-                 "cast-fill-interrupted", "cast-fill-full"):
+                 "cast-fill-interrupted", "cast-fill-full", "cast-fill-craft"):
         im = Image.open(os.path.join(ART, name + ".png")).convert("RGBA")
         w, h = json.load(open(path, encoding="utf-8"))["cells"][name]
         out[name] = resize_rgba(im, (round(w * K), round(h * K)))
@@ -1359,13 +1360,13 @@ def cast_looks(session, art, w, pad):
             session.run_until(session.t + 1 / FPS)
         if kind == "interrupted":
             lua.execute(f"__castEnd('interrupted', '{guid}')")
-            session.run_until(session.t + CAST_HOLD)
-            lua.execute("PlayerCastingBarFrame.fadeIn = nil; PlayerCastingBarFrame:SetValue(PlayerCastingBarFrame.max)")
-            session.run_until(session.t + 0.3)
+            session.run_until(session.t + CAST_FILL + 0.3)  # the mock fills it, as the game does
         lua.execute("PlayerCastingBarFrame.fadeIn = nil; PlayerCastingBarFrame:Show(); __unmask()")
         text(ImageDraw.Draw(sheet), (pad + CAST_W / 2) * K, (y - title_h + 3) * K, label.upper(), 7,
              (230, 200, 120), True)
-        draw_cast(session, sheet, art, pad, y, frac, kind != "interrupted", spell, 1.0)
+        # A channel's fill is what is left of it: its liquid and spark where the bar was set.
+        shown = 1 - frac if kind == "channel" else frac
+        draw_cast(session, sheet, art, pad, y, shown, kind != "interrupted", spell, 1.0)
         lua.execute(f"__castEnd('{'channel done' if kind == 'channel' else 'done'}', '{guid}')"
                     if kind != "interrupted" else "")
         session.run_until(session.t + 3.0)  # faded, the look back to a cast's (CastBar.REDO_AFTER)
@@ -1377,7 +1378,7 @@ def cast():
     """The player's cast bar through a Fireball landing, an Arcane Missiles channel, a Runecloth Bandage made and a
     Frostbolt cut short, on the game's own cast bar art: cast.webp. casts.png: each look still (cast_looks). And
     cast_compare.png: the game's own fill for each kind of cast over the liquid's Game Colour for it, to match the
-    themes (Spellfire, Emerald, Crimson) against."""
+    themes (Spellfire, Emerald, Artisan, Crimson) against."""
     art = cast_art()
     session = cast_session()
     pad = 24
@@ -1407,7 +1408,7 @@ def cast():
                 frac = max(0.0, 1 - into / dur)
             elif how == "interrupted":
                 frac = min(into, stop) / dur
-                if into >= stop + CAST_HOLD:
+                if into >= stop + CAST_FILL:
                     frac = 1.0  # the game fills it, red, once its spark has played
             else:
                 frac = min(1.0, into / dur)
@@ -1432,7 +1433,7 @@ def cast():
     # The comparison: each kind's game fill in its full bar (text box, background, border), then the liquid in its Game
     # Colour in the same, each named in its own text box.
     rows = [("cast-fill", "cast", "Cast"), ("cast-fill-channel", "channel", "Channel"),
-            ("cast-fill-interrupted", "interrupted", "Interrupted")]
+            ("cast-fill-craft", "craft", "Crafting"), ("cast-fill-interrupted", "interrupted", "Interrupted")]
     pitch = 23 + 10  # a bar with its text box, and a gap
     sheet = backdrop(w, round((len(rows) * (2 * pitch + 8) + 2 * pad) * K))
     for i, (fill, kind, name) in enumerate(rows):

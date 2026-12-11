@@ -73,7 +73,11 @@ One more bar of `Bars.lua`'s (`Bars.AddSpot`), with fields of its own:
   return. A secret GUID, or none known, counts as the cast's own. Not yet seen in game: whether a cast's
   `UNIT_SPELLCAST_STOP` comes before or after its `SUCCEEDED` (the game's bar never handles `SUCCEEDED`; `Dots.lua`
   and `Heals.lua` allow for the stop first). So both orders work: a success, failure or interrupt still counts for a
-  cast stopped within `CastBar.STOP_GRACE` (half a second).
+  cast stopped within `CastBar.STOP_GRACE` (half a second). Only a success: after its stop the game's bar is no longer
+  casting and ignores a failure or interrupt (`HandleInterruptOrSpellFailed` needs `self.casting`), fading gold, and
+  so does the liquid (a later review).
+- Empowered casts (`UNIT_SPELLCAST_EMPOWER_START`/`STOP`, the game's bar handles them) are not followed: Forever's
+  classes have none that has been seen. One would show as a cast's look, or none.
 - Edit Mode shows the bar with no cast going (`UpdateShownState`, `isInEditMode`), at whatever look the last cast left;
   so the red after an interrupt goes back to gold once the bar has had time to fade (`CastBar.REDO_AFTER`).
 - Its motes and particles: seen in game (2026-12-09), Spellfire's sparks showed far left of a part-full bar, and all at
@@ -123,9 +127,20 @@ Not yet seen in game.
 Crafting's look (Artisan): a first pass in bronze was wrong. A screenshot of the game's crafting bar (a Runecloth
 Bandage, 2026-12-11) shows a blue, shaded as the others: dark navy at the top (about 14, 33, 65) to sky blue near
 the bottom (90, 191, 240), a pale line along its base, mean 65, 138, 198. Artisan is matched to it in the calm
-shape the other three settled on (the liquid's mean 74, 143, 203 in the mock, which draws added light fainter than
-the client). `/sab capture cast` now takes the fill too (`cast-fill-craft`), to measure it with castmatch once
-captured.
+shape the other three settled on. Then captured (`/sab capture cast`, `cast-fill-craft`, 2026-12-11) and measured
+with castmatch: 9.7, the closest of the four (rows within about 15 of the game's but for its pale base line, which
+the liquid's bright base spreads wider; brightness 127.9 against 121.8, spread 26.1 against 27.4).
+
+A blue streak at the bar's bottom edge as a cast completes (seen in game, 2026-12-11, "a blue tint on every cast"):
+most likely the game's own finish, not the liquid. `StandardFinish` sweeps `EnergyGlow` (`Cast_Standard_GlowLine`,
+ADD, masked to the bar) from 100 below the bar's centre to 120 above in half a second; where it crosses the bottom
+edge, under the fill, it shows its own pale cyan, and over the fill it reads white-gold. Not yet checked with the
+liquid off. It is the game's texture, which the liquid may not fade (CLAUDE.md).
+
+An interrupt fills the liquid to full red at once (seen in game, 2026-12-11): as the game's own bar does. Its
+`InterruptSparkAnim` holds for only 0.1 s, then `ApplyInterruptFilledState` sets the bar to its maximum, and the liquid
+follows the bar's value. Asked whether to hold the liquid where the cast was cut, or pour it to the end instead: kept
+as the game does.
 
 ## Seen in game
 
