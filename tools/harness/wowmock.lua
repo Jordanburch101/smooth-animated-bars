@@ -896,8 +896,14 @@ function StatusBar:SetOrientation(o)
     self.orientation = o
 end
 function StatusBar:GetOrientation() return self.orientation or "HORIZONTAL" end
+-- A texture, or an atlas's name as the game's cast bar gives (UpdateBarFillTexture): then its fill takes that atlas,
+-- at full alpha again (assumed of the client, so a liquid must hide the fill afresh).
 function StatusBar:SetStatusBarTexture(t)
-    assert(type(t) == "table" and t.kind == "Texture", "SetStatusBarTexture takes a texture here")
+    if type(t) == "string" then
+        self.fill.atlas, self.fill.file, self.fill.alpha = t, nil, 1
+        return
+    end
+    assert(type(t) == "table" and t.kind == "Texture", "SetStatusBarTexture takes a texture or an atlas name")
     self.fill = t
 end
 local function NewStatusBar(name, parent, w, h)
@@ -1009,6 +1015,112 @@ PetFrameHealthBarMask = PetFrameHealthBar:CreateMaskTexture()
 PetFrameManaBarMask = PetFrameManaBar:CreateMaskTexture()
 PetFrame.healthbar, PetFrame.manabar = PetFrameHealthBar, PetFrameManaBar
 __segments(PetFrameHealthBar, nil, PetFrame)
+-- The cast bars (Blizzard_UIPanels_Game, CastingBarFrame.lua and Mainline/CastingBarFrame.xml on Forever's branch):
+-- the player's, a StatusBar of 208x11 (PlayerCastingBarFrame), and the target's and focus's under their frames, 150x10
+-- (TargetSpellBarTemplate, the frame's .spellbar, named <frame>SpellBar). Hidden until a cast; their border, spark,
+-- flash and text are their own textures. The game fills each from its own OnUpdate; __cast starts a cast as the
+-- game's handlers would (the art swapped by atlas name, range set, shown, the events fired), and the bar fills itself,
+-- flashes its "full" art when done and fades out.
+local function CastBarOf(cb)
+    cb.shown = false
+    cb.Background = cb:CreateTexture(nil, "BACKGROUND", nil, 2)
+    cb.Border = cb:CreateTexture(nil, "ARTWORK", nil, 4)
+    cb.Flash = cb:CreateTexture(nil, "OVERLAY", nil, 1)
+    cb.Text = cb:CreateFontString(nil, "OVERLAY")
+    cb.Spark = cb:CreateTexture(nil, "OVERLAY", nil, 2)
+    cb:SetScript("OnUpdate", function(self, dt)
+        if self.casting then
+            self.v = self.v + dt
+            if self.v >= self.maxV then
+                self:SetValue(self.maxV)
+                self.casting = nil
+                self:SetStatusBarTexture("ui-castingbar-full-standard")
+                self.fadeIn = 0.5
+                return
+            end
+            self:SetValue(self.v)
+        elseif self.channeling then
+            self.v = self.v - dt
+            if self.v <= 0 then
+                self.channeling = nil
+                self.fadeIn = 0.5
+                return
+            end
+            self:SetValue(self.v)
+        elseif self.fadeIn then
+            self.fadeIn = self.fadeIn - dt
+            if self.fadeIn <= 0 then
+                self.fadeIn = nil
+                self:Hide()
+            end
+        end
+    end)
+    return cb
+end
+PlayerCastingBarFrame = CastBarOf(NewStatusBar("PlayerCastingBarFrame", UIParent, 208, 11))
+TargetFrameSpellBar = CastBarOf(NewStatusBar("TargetFrameSpellBar", TargetFrame, 150, 10))
+FocusFrameSpellBar = CastBarOf(NewStatusBar("FocusFrameSpellBar", FocusFrame, 150, 10))
+TargetFrame.spellbar, FocusFrame.spellbar = TargetFrameSpellBar, FocusFrameSpellBar
+__castBars = { player = PlayerCastingBarFrame, target = TargetFrameSpellBar, focus = FocusFrameSpellBar }
+-- What each unit is casting, for UnitCastingInfo and UnitChannelInfo: { kind, name, trade, guid }, the name secret
+-- where asked; trade is its isTradeSkill (the sixth return, as the client's), true, false or secret, and guid the
+-- castID (a cast's seventh return), the GUID its events carry.
+__casting = {}
+function UnitCastingInfo(unit)
+    local c = __casting[unit]
+    if c and c.kind == "cast" then return c.name, c.name, 136243, 0, 1000, c.trade, c.guid, false, 1 end
+end
+function UnitChannelInfo(unit)
+    local c = __casting[unit]
+    if c and c.kind == "channel" then return c.name, c.name, 136243, 0, 1000, c.trade, false, 1 end
+end
+__castGUID = 0
+-- A cast (kind "cast") or channel ("channel") of dur seconds starting on a unit's bar (the player's if none), as the
+-- game shows it; "craft" is a crafting cast (isTradeSkill true), "craft secret" one whose isTradeSkill came secret.
+function __cast(kind, dur, unit)
+    unit = unit or "player"
+    local cb = __castBars[unit]
+    __castGUID = __castGUID + 1
+    local guid = "Cast-" .. __castGUID
+    local trade = false
+    if kind == "craft" then trade = true elseif kind == "craft secret" then trade = __secret(true) end
+    if kind ~= "channel" then kind = "cast" end
+    __casting[unit] = { kind = kind, name = "Spell", trade = trade, guid = guid }
+    cb:SetStatusBarTexture(kind == "channel" and "ui-castingbar-filling-channel"
+        or trade == true and "ui-castingbar-filling-applyingcrafting" or "ui-castingbar-filling-standard")
+    cb.maxV, cb.fadeIn = dur, nil
+    cb:SetMinMaxValues(0, dur)
+    if kind == "channel" then
+        cb.v, cb.channeling, cb.casting = dur, true, nil
+    else
+        cb.v, cb.casting, cb.channeling = 0, true, nil
+    end
+    cb:SetValue(cb.v)
+    cb:Show()
+    __fire(kind == "channel" and "UNIT_SPELLCAST_CHANNEL_START" or "UNIT_SPELLCAST_START", unit, guid, 1)
+    return guid
+end
+-- The cast's end as the game reports it: "done" (succeeded, then stopped), "interrupted", or a channel's "channel
+-- done" or "channel interrupted" stop.
+function __castEnd(how, guid, unit)
+    unit = unit or "player"
+    local cb = __castBars[unit]
+    __casting[unit] = nil
+    if cb.channeling or how == "channel done" or how == "channel interrupted" then
+        cb.channeling = nil
+        if how == "channel interrupted" then cb:SetStatusBarTexture("ui-castingbar-interrupted") end
+        __fire("UNIT_SPELLCAST_CHANNEL_STOP", unit, guid, 1, how == "channel interrupted" and "Player-1" or nil)
+    elseif how == "interrupted" then
+        cb.casting = nil
+        cb:SetStatusBarTexture("ui-castingbar-interrupted")
+        __fire("UNIT_SPELLCAST_INTERRUPTED", unit, guid, 1)
+        __fire("UNIT_SPELLCAST_STOP", unit, guid, 1)
+    else
+        __fire("UNIT_SPELLCAST_SUCCEEDED", unit, guid, 1)
+        __fire("UNIT_SPELLCAST_STOP", unit, guid, 1)
+    end
+    cb.fadeIn = 0.5
+end
 -- The Personal Resource Display (Blizzard_PersonalResourceDisplay, forever branch): health in a container, power, and
 -- the mana a druid's form takes off the power bar (AlternatePowerBar, hidden unless the player is a druid in a form).
 -- PersonalResourceStatusBar bars: the plates' art, no mask, texts TextString, LeftText and RightText (TextStatusBar,

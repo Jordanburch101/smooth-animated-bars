@@ -7,6 +7,14 @@ Sections are `### New` and `### Fixed`; skip one that would be empty.
 ## 1.17.0
 
 ### New
+- **Liquid in your cast bars**: yours, and your target's and focus's under
+  their frames. Gold for a cast, green for a channel and red when it's
+  interrupted, as the game colours them, and the game's blue while you
+  craft, with a splash of sparks as a cast lands. Each can take any
+  theme, under Cast Bar in the editor or in Edit Mode's Cast Bar options.
+- **Four new themes**: Spellfire, Emerald and Crimson, made after the
+  game's cast bar, and Artisan for crafting, under Casting in the colours.
+  Any bar can take them.
 - **Options in Edit Mode**: Edit Mode now shows Smooth Animated Bars options
   when you select the Player, Target, Focus, Pet, Party or Raid frames or
   the Personal Resource Display: turn the health and power liquid on or off,

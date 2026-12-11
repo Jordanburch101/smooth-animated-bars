@@ -24,6 +24,7 @@ HealMarker.lua
 Shield.lua
 Soul.lua
 ManaRule.lua
+CastBar.lua
 SelfProbe.lua
 Adaptors\Adaptors.lua
 Adaptors\ClassicUIForever.lua

@@ -15,7 +15,7 @@ explains the details.
 
 | Folder | What it is |
 |---|---|
-| `SmoothAnimatedBars/` | The addon. `Bars.lua` puts the liquid on the unit frames, `Liquid.lua` draws it, `Themes.lua` holds the themes, `Dots.lua` tracks the player's DoTs (ported from DoesItDie) and `Marker.lua` marks them on the target, `Heals.lua` tracks the player's heals on themselves and `HealMarker.lua` marks them on the player's health, `ManaRule.lua` times the wait before mana regenerates, which `Bars.lua` draws, `Editor.lua` the editor (every setting beside a live preview), `Options.lua` the settings page that opens it, `EditModePanel.lua` our options in the game's Edit Mode dialog, `Wizard.lua` the setup and `Preview.lua` the preview frames both use, `Capture.lua` the gallery's art capture, `Adaptors/` other unit frame addons' bars for those that do not hand them over (`Adaptors/agent.md`) |
+| `SmoothAnimatedBars/` | The addon. `Bars.lua` puts the liquid on the unit frames, `Liquid.lua` draws it, `Themes.lua` holds the themes, `Dots.lua` tracks the player's DoTs (ported from DoesItDie) and `Marker.lua` marks them on the target, `Heals.lua` tracks the player's heals on themselves and `HealMarker.lua` marks them on the player's health, `ManaRule.lua` times the wait before mana regenerates, which `Bars.lua` draws, `CastBar.lua` the liquid in the player's cast bar, `Editor.lua` the editor (every setting beside a live preview), `Options.lua` the settings page that opens it, `EditModePanel.lua` our options in the game's Edit Mode dialog, `Wizard.lua` the setup and `Preview.lua` the preview frames both use, `Capture.lua` the gallery's art capture, `Adaptors/` other unit frame addons' bars for those that do not hand them over (`Adaptors/agent.md`) |
 | `tools/make_media.py` | Generates the textures in `SmoothAnimatedBars/Media/` |
 | `tools/harness/` | A mock of the Forever client's API that runs the addon outside the game: tests, previews and the gallery |
 | `tools/capture_art.py` | Cuts Forever's frame art out of the screenshots `/sab capture` takes |
@@ -150,6 +150,24 @@ it, run `/sab capture` in game (out of combat): it screenshots the art on black 
 tools/venv/Scripts/python tools/capture_art.py                                  # branding/art/*.png
 cd tools/harness; ../venv/Scripts/python gallery.py ../../SmoothAnimatedBars    # branding/gallery
 ```
+
+The cast bar's art is `/sab capture cast` and `capture_art.py --cast`; `gallery.py ../../SmoothAnimatedBars
+../../branding/gallery cast` renders `cast.webp` and `cast_compare.png` in about a minute (the scene's name goes after
+the output folder: in its place it is taken for the folder, and the whole gallery renders into it). To tune the cast
+bar's themes (Spellfire, Emerald, Crimson) to the game's fills, measure them with
+`castmatch.py`, which prints each against the game's fill row by row (they shade top to bottom), column by column
+(flat), with brightness, spread, hue and a score, and writes `castmatch.png` (averaged) and `castmatch_still.png` (one
+moment, its texture sharp; the game's fill above ours). A theme's fields, tables too, can be tried from the command line
+before they go into `Themes.lua`:
+
+```powershell
+cd tools/harness; ../venv/Scripts/python castmatch.py ../../SmoothAnimatedBars preview "emerald.fillB=0.45,0.74,0.08" "emerald.swirl={flow={-1,0},alpha=0.6}"
+```
+
+Judge the motion on an animation, not castmatch's stills: textures that matched the game's still looked wrong moving
+(`docs/findings/cast-bar.md`). Crimson's cracks (Shards) are drawn by `make_media.py` in the bar's proportions; to try a
+change, regenerate just it (`python -c "import sys; sys.path.insert(0, 'tools'); import make_media as m;
+m.make_shards('SmoothAnimatedBars/Media/Shards.tga')"`) and measure again.
 
 Capture again only if the game's frame art changes. The mage, rogue and warlock animations use those
 characters' portraits: capture on each, then `capture_art.py --portrait mage --pair 2`, `--portrait rogue

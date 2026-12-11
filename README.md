@@ -21,11 +21,14 @@ login lets you pick a look, or skip it.
 - **Raid frames (optional):** health and power for every raid member, and for your party in raid-style frames.
 - **Nameplates (optional):** enemy and friendly nameplates, with your DoTs on every mob that has them.
 - **The Personal Resource Display:** the game's extra health and power bars, with everything your own frame gets.
+- **Cast bars:** yours, and your target's and focus's. Gold for a cast, green for a channel and red when
+  interrupted, the game's own colours, and blue for your crafting, with a splash as a cast lands. Pick any theme for
+  each.
 - **Bar Height (optional):** make any frame's health and power bars taller, the frame drawn from the game's own art.
 - **Every power type:** mana, rage, energy and focus, in the game's colours.
 - **Follows the fight:** the liquid moves to wherever the game's bar is, and stirs with every hit, heal and tick.
-- **25 themes:** the game's colours, Class Color, Fire, Frost, Arcane, Shadow, Void and more. Each frame's health and
-  power can have its own.
+- **29 themes:** the game's colours, Class Color, Fire, Frost, Arcane, Shadow, Void, the cast bar's Spellfire,
+  Emerald, Crimson and Artisan, and more. Each frame's health and power can have its own.
 - **Themes of your own:** pick four colours and the theme whose look it takes, then use it on any bar, on every
   character.
 - **Threat colours (optional):** enemy nameplates and your target's health in your own colours for safe, warning and
@@ -133,6 +136,25 @@ Personal Resource in the editor.
 - **Colours:** Same as Yours, or Game Colour (the display's own, including its class colour setting in Edit Mode).
 - **Druids in Cat or Bear Form** get the liquid in the mana bar underneath too.
 - **Shown only in combat** (an Edit Mode setting)? The liquid picks up where the bar is each time it appears.
+
+## Cast bars
+
+<p align="center"><img src="https://raw.githubusercontent.com/Jordanburch101/smooth-animated-bars/refs/heads/main/branding/gallery/cast.webp" alt="The player's cast bar with liquid in the game's colours: a gold Fireball filling to its spark and landing in a splash of sparks, a green Arcane Missiles channel running out with wisps lifting off it, a blue Runecloth Bandage being made with glints in it, and a Frostbolt cut short turning red"></p>
+<p align="center"><em>Cast bars: a Fireball lands, Arcane Missiles runs out, a Runecloth Bandage is made and a Frostbolt is interrupted.</em></p>
+
+Your cast bar, and your target's and focus's under their frames. On by default, under Cast Bar in the editor or in Edit
+Mode's Cast Bar options.
+
+- **The game's own colours:** gold for a cast, green for a channel, blue while you craft and red when a cast is
+  interrupted, matched to the game's own bars.
+- **Builds as the cast completes:** sparks, glints and wisps gather toward the end, with a splash as it lands.
+- **Calm at any speed:** a quick cast flows at the same gentle pace as a long one.
+- **Under the game's spark, border and spell name,** which stay on top.
+- **Pick any theme for each kind of cast,** or give any bar the four made for it: Spellfire, Emerald, Artisan and
+  Crimson.
+- **Crafting shows on your own bar,** as in the game: its target and focus bars leave crafting out.
+
+<p align="center"><img src="https://raw.githubusercontent.com/Jordanburch101/smooth-animated-bars/refs/heads/main/branding/gallery/casts.png" alt="The cast bar's four looks, each mid-cast on the game's cast bar: gold for a cast, green for a channel, blue for crafting and red when interrupted" width="560"></p>
 
 ## Your heals on the way
 

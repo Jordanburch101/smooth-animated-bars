@@ -126,7 +126,8 @@ review found switching away and back had lost the Skip). A character without a s
 
 Our options sit inside the game's Edit Mode dialog (`EditModeSystemSettingsDialog`) for each frame we put liquid in
 (`EditModePanel.lua`, asked for): the Player, Target and Focus (each with its target of target, drawn on it: both share
-one set of settings, so either panel changes both), Pet, Party, Raid Frames and Personal Resource Display. Each panel is
+one set of settings, so either panel changes both), Pet, Party, Raid Frames, Personal Resource Display and Cast Bar
+(`docs/findings/cast-bar.md`: one on/off for its four colours). Each panel is
 built from the editor's description of its frame (`Editor.Frame`): its bars' liquid, their colours, its heights where it
 has them, its other rows (Grey When Tagged by Others, greyed while it does nothing), and More Options at that frame. The
 selected frame is told by its `system` and `systemIndex` (`Enum.EditModeSystem`, `Enum.EditModeUnitFrameSystemIndices`),

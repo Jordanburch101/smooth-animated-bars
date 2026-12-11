@@ -819,6 +819,78 @@ def make_skull(path, size=64):
     write_tga(path, size, size, radial(size, fn))
 
 
+# Crimson's cracks (Themes.lua), drawn after the game's interrupted cast fill's pattern (not its pixels): white strokes
+# whose alpha the liquid tints, fitted to the bar's height (its clouds.fit, Liquid.lua), so drawn in the bar's
+# proportions: each column a px of bar, its 64 rows the bar's height, BAR_H (the cast bar's 11). Strokes wrap along it,
+# so the texture tiles.
+BAR_H = 11.0
+
+
+def stroke_field(w, h, strokes, taper=True, wrap_y=True):
+    """The brightest of the strokes at each pixel. strokes: (path, width, brightness), path(t) -> (x px, y px) in bar
+    units for t in 0..1 (one px of bar a texture column), width the stroke's half-thickness in px at its middle,
+    tapering to nothing at its ends unless taper is off. Sampled every 0.2 px along its length, so a long stroke does not come out beaded. Strokes wrap along
+    the bar, and over its height unless wrap_y is off (a stroke running out of the bar is then cut off there)."""
+    import numpy as np
+
+    xs = (np.arange(w) + 0.5)[None, :]
+    ys = ((np.arange(h) + 0.5) * BAR_H / h)[:, None]
+    field = np.zeros((h, w))
+    for path, width, bright in strokes:
+        pts = [path(i / 50) for i in range(51)]
+        length = sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(pts, pts[1:]))
+        samples = max(20, math.ceil(length / 0.2))
+        for i in range(samples + 1):
+            t = i / samples
+            px, py = path(t)
+            dx = (xs - px + w / 2) % w - w / 2
+            dy = (ys - py + BAR_H / 2) % BAR_H - BAR_H / 2 if wrap_y else ys - py
+            k = math.sin(math.pi * t) ** 0.7 if taper else 1.0
+            r = max(0.15, width * k)
+            field = np.maximum(field, bright * k * np.exp(-(dx * dx + dy * dy) / (2 * r * r)))
+    return field
+
+
+def write_array(path, field):
+    """A field (rows of values >= 0) normalised to its peak, written as white with alpha."""
+    peak = float(field.max()) or 1.0
+    h, w = field.shape
+    write_tga(path, w, h, lambda x, y: (1, 1, 1, float(field[y][x]) / peak))
+
+
+def make_shards(path, w=256, h=64):
+    """Crimson's cracks, after the game's interrupted fill: a zig-zag of thick cracks from the bar's top to its bottom
+    and back, every 18 to 28 px, each bowed a little, a crack along it low down, and short branches off most of them.
+    Fitted to the bar as its dark cloud layer (Liquid.lua, clouds.fit), it draws them dark."""
+    rnd = random.Random(303)
+    points, x, top = [], 0.0, True
+    while x < w:
+        points.append((x, 0.3 if top else BAR_H - 0.3))
+        x += rnd.uniform(18, 28)
+        top = not top
+    points.append((w, points[0][1]))
+    strokes = []
+
+    def line(a, b, width, bright, bow=0.0):
+        def along(t, a=a, b=b, bow=bow):
+            # Bowed sideways to the crack, most at its middle.
+            off = bow * math.sin(math.pi * t)
+            return a[0] + (b[0] - a[0]) * t + off, a[1] + (b[1] - a[1]) * t
+
+        strokes.append((along, width, bright))
+
+    for a, b in zip(points, points[1:]):
+        line(a, b, 0.8, 1.0, rnd.uniform(-3, 3))
+    line((0, BAR_H * 0.72), (w, BAR_H * 0.72), 0.5, 0.6)
+    for a, b in zip(points, points[1:]):
+        if rnd.random() < 0.75:
+            f = rnd.uniform(0.3, 0.7)
+            mx, my = a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f
+            line((mx, my), (mx + rnd.uniform(-12, 12), BAR_H * rnd.choice((0.1, 0.9))), 0.55, 0.8)
+    # Cracks keep their width to their ends, sharpened a little: the strokes' soft glow cut back toward their cores.
+    write_array(path, stroke_field(w, h, strokes, taper=False, wrap_y=False) ** 1.5)
+
+
 def main():
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
@@ -858,6 +930,7 @@ def main():
     make_plate_mask(os.path.join(out, "PlateMask.tga"))
     make_plate_shade(os.path.join(out, "PlateShade.tga"))
     make_square(os.path.join(out, "Square.tga"))
+    make_shards(os.path.join(out, "Shards.tga"))
     print("wrote", sorted(os.listdir(out)))
 
 

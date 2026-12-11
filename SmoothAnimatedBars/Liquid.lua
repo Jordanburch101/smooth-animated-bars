@@ -187,6 +187,9 @@ local CLOUDS = {
     dark    = 0.55, -- alpha of the darkening layer
     light   = 0.25, -- alpha of the light layer, tinted swirlB
     scale   = 0.55, -- texture repeats per SWIRL_W px; lower = bigger clouds
+    fit     = false, -- the texture's height mapped once over the bar's, not a texture pixel a pixel: a pattern drawn in
+                     -- a bar's proportions spans it top to bottom (Crimson's dark cracks, make_media.py BAR_H)
+    still   = false, -- no drift of their own, only the theme's flow (cracks that stay put)
 }
 
 -- Light from inside the liquid: a soft band through the middle in the theme's glow colour.
@@ -532,6 +535,12 @@ function Liquid:SetTheme(theme)
     self.phys = Merge(PHYSICS, theme.physics)
     self.swirl = Merge(SWIRL, theme.swirl)
     self.clouds = Merge(CLOUDS, theme.clouds)
+    local cd, cl = self.cloudDark, self.cloudLight
+    if self.clouds.still and cd then
+        -- Still clouds (Crimson's cracks) lie where their pattern is drawn, top to bottom, not wherever another
+        -- theme's drifting clouds had got to (a cast bar's liquid takes Crimson after Spellfire; a review found it).
+        cd.u, cd.v, cl.u, cl.v = 0, 0, 0, 0
+    end
     self.coreStyle = Merge(CORE, theme.core)
     self.crackle = Merge(CRACKLE, theme.crackle)
     self.flicker = Merge(FLICKER, theme.flicker)
@@ -1615,9 +1624,12 @@ function Liquid:Update(dt, edge)
     local ambient = self.ambient
     if ambient and self.opts.ambient then
         local accs = self.ambientAcc
+        -- ambientGain: how much of its theme's particles a liquid throws now, 1 unless its bar says (a cast bar's
+        -- build up as the cast completes, CastBar.lua).
+        local gain = self.ambientGain or 1
         for i = 1, #ambient do
             local em = ambient[i]
-            acc = (accs[i] or 0) + dt * (em.rate + (em.energyRate or 0) * energy)
+            acc = (accs[i] or 0) + dt * (em.rate + (em.energyRate or 0) * energy) * gain
             while acc >= 1 do
                 acc = acc - 1
                 self:EmitAmbient(em, edge)
@@ -1870,8 +1882,10 @@ function Liquid:Draw(dt)
     local swirlA, swirlB, cloudDark, cloudLight, core = self.swirlA, self.swirlB, self.cloudDark, self.cloudLight, self.core
     if back >= 1 and opts.swirl then
         local sw, cl, co = self.swirl, self.clouds, self.coreStyle
+        -- ownPace: the flow is not hurried by the bar's own filling (a cast bar, CastBar.lua: a short cast fills it at
+        -- some 140 px a second, which rushed its veins along five times as fast; "when going fast it looks really bad").
         local speed = self.speed -- max(0, speed)
-        if not (speed > 0) then speed = 0 end
+        if not (speed > 0) or self.ownPace then speed = 0 end
         local flow = 0.015 + 0.12 * energy + speed / 2000
         local fu, fv = sw.flow[1], sw.flow[2]
         -- A rising texture moves up the screen as its v grows; swirlB rises a little slower, for depth.
@@ -1880,10 +1894,12 @@ function Liquid:Draw(dt)
         swirlA.v = (swirlA.v + (rise - flow * fv) * dt) % 1
         swirlB.u = (swirlB.u - flow * fu * 0.6 * dt) % 1
         swirlB.v = (swirlB.v + (0.03 + rise * 0.5 - flow * fv * 0.6) * dt) % 1
-        cloudDark.u = (cloudDark.u - (0.004 + flow * fu * 0.3) * dt) % 1
-        cloudDark.v = (cloudDark.v + (0.008 - flow * fv * 0.3) * dt) % 1
-        cloudLight.u = (cloudLight.u - (0.006 + flow * fu * 0.45) * dt) % 1
-        cloudLight.v = (cloudLight.v - (0.012 + flow * fv * 0.45) * dt) % 1
+        if not cl.still then
+            cloudDark.u = (cloudDark.u - (0.004 + flow * fu * 0.3) * dt) % 1
+            cloudDark.v = (cloudDark.v + (0.008 - flow * fv * 0.3) * dt) % 1
+            cloudLight.u = (cloudLight.u - (0.006 + flow * fu * 0.45) * dt) % 1
+            cloudLight.v = (cloudLight.v - (0.012 + flow * fv * 0.45) * dt) % 1
+        end
         core.u = (core.u - (0.01 + flow * 0.3) * dt) % 1
         -- How fast the veins move on screen, px/s with y up, so bubbles can ride along with them.
         self.flowX, self.flowY = flow * fu * SWIRL_W, sw.rise - flow * fv * SWIRL_H
@@ -1907,13 +1923,14 @@ function Liquid:Draw(dt)
         end
 
         local cs = cl.scale
-        self:DrawLayer(cloudDark, cs / SWIRL_W, cs / SWIRL_H, cl.dark)
+        local cfit = cl.fit and 1 / h -- a fitted texture's height over the bar's
+        self:DrawLayer(cloudDark, cs / SWIRL_W, cfit or cs / SWIRL_H, cl.dark)
         -- Lightning lights the clouds from inside.
         local room = self.headroom
         local storm = self.storm * room
         local a = cl.light * (1 + energy * room + storm * 1.2)
         if not (a < 1) then a = 1 end
-        self:DrawLayer(cloudLight, cs * 1.4 / SWIRL_W, cs * 1.4 / SWIRL_H, a)
+        self:DrawLayer(cloudLight, cs * 1.4 / SWIRL_W, cfit or cs * 1.4 / SWIRL_H, a)
         local glow = 0.2 + 0.07 * sin(t * co.pulseRate * 2 * pi) + 0.3 * e1 * room + 0.15 * storm
         a = glow * co.alpha * k
         if not (a < 1) then a = 1 end

@@ -748,6 +748,128 @@ Themes.Register("void", {
 })
 
 --------------------------------------------------------------------------------
+-- Casting: the game's cast bar fills
+--------------------------------------------------------------------------------
+
+-- The game's cast bar looks (Blizzard_UIPanels_Game CastingBarFrame.xml on Forever's branch), as themes any bar can
+-- take: the cast bar's Game Colour for each cast type (CastBar.lua), asked for. Each matched to the game's fill as
+-- /sab capture cast captured it (branding/art/cast-fill*.png), measured with tools/harness/castmatch.py: the game's
+-- fills are flat along the bar and shade top to bottom, dark above and bright below, so these are nearly flat along it
+-- (fillA close to fillB), shaded by height (shade: a dark top, a bright base), with little of the light band through
+-- the middle (core). Spellfire: a cast's saturated gold, its flakes thrown off as sparks. The scores are in
+-- docs/findings/cast-bar.md.
+Themes.Register("spellfire", {
+    name = "Spellfire",
+    crackle    = { rate = 0, energyRate = 0 },
+    fillA      = { 0.86, 0.72, 0.05 },
+    fillB      = { 0.94, 0.80, 0.10 },
+    tip        = { 1.00, 1.00, 0.85 },
+    glow       = { 1.00, 0.95, 0.45 },
+    swirlA     = { 1.00, 0.92, 0.78 },
+    swirlB     = { 1.00, 0.78, 0.20 },
+    core       = { alpha = 0.2 },
+    shade      = { dark = 0.75, color = { 0.45, 0.22, 0.00 }, hot = 0.45, hotColor = { 1.00, 0.93, 0.40 } },
+    bubble     = { 1.00, 1.00, 0.80 },
+    splashFrom = { 1.00, 1.00, 0.70 },
+    splashTo   = { 1.00, 0.75, 0.10 },
+    -- The liquid's own water veins at half strength, flowing calmly toward the front: chosen over textures after the
+    -- game's strokes, which looked like worms once they moved (docs/findings/cast-bar.md).
+    swirl      = { flow = { 1, 0 }, alpha = 0.8 },
+    -- Asked for: its sparks and particles shown more. A cast landing throws its sparks wide and high.
+    burst      = { texture = "Spark", orient = true, wander = 120, buoyancy = 55, drag = 1.0 },
+    ambient    = {
+        -- Golden flakes glinting in the liquid, as the game's cast throws off.
+        { area = "liquid", rate = 3, energyRate = 10, texture = "Star", size = { 6, 10 }, life = { 0.6, 1.3 },
+          vx = { -2, 2 }, vy = { 1, 4 }, buoyancy = 0, drag = 1, twinkle = 3,
+          from = { 1.00, 1.00, 0.80 }, to = { 1.00, 0.80, 0.20 } },
+        -- Gold sparks spat off its surface, as Fire's are but fewer, cooling from white-gold to amber.
+        { area = "surface", rate = 3, energyRate = 20, texture = "Spark", orient = true, wander = 120,
+          size = { 6, 10 }, life = { 0.5, 1.0 }, vx = { -12, 12 }, vy = { 25, 55 }, buoyancy = 18, drag = 0.9,
+          twinkle = 8, from = { 1.00, 1.00, 0.80 }, to = { 0.95, 0.60, 0.05 } },
+    },
+})
+
+-- Emerald: a channel's lime green, the game's wisps drifting off it as a gas.
+Themes.Register("emerald", {
+    name = "Emerald",
+    crackle    = { rate = 0, energyRate = 0 },
+    fillA      = { 0.30, 0.56, 0.05 },
+    fillB      = { 0.34, 0.62, 0.06 },
+    tip        = { 0.92, 1.00, 0.70 },
+    glow       = { 0.70, 1.00, 0.30 },
+    swirlA     = { 0.70, 0.95, 0.30 },
+    swirlB     = { 0.50, 0.85, 0.12 },
+    core       = { alpha = 0.2 },
+    shade      = { dark = 0.7, color = { 0.10, 0.28, 0.02 }, hot = 0.45, hotColor = { 0.70, 0.95, 0.35 } },
+    bubble     = { 0.90, 1.00, 0.70 },
+    splashFrom = { 0.85, 1.00, 0.55 },
+    splashTo   = { 0.45, 0.80, 0.10 },
+    -- Water veins at half strength as Spellfire's, flowing back along it as a channel runs out.
+    swirl      = { flow = { -1, 0 }, alpha = 0.8 },
+    burst      = { texture = "Glow", buoyancy = 25, drag = 1.6 },
+    ambient    = {
+        -- Wisps lifting off the surface, as the game's channel does: a gas asked to show a little more, so more of
+        -- them, a little bigger, longer-lived and less faint.
+        { area = "vapour", rate = 3.5, energyRate = 5, texture = "Wisp", blend = "BLEND", size = { 14, 23 },
+          life = { 1.4, 2.4 }, vx = { -8, -2 }, vy = { 2, 6 }, buoyancy = 1, drag = 0.8, grow = true, alpha = 0.65,
+          from = { 0.75, 1.00, 0.40 }, to = { 0.20, 0.50, 0.05 } },
+    },
+})
+
+-- Crimson: an interrupted cast's red, dark above and rosy below, cracked as the game's art is, crackling as the game's
+-- bar shakes.
+Themes.Register("crimson", {
+    name = "Crimson",
+    crackle    = { rate = 0.05, energyRate = 3, glow = 0.5, color = { 1.00, 0.55, 0.52 } },
+    fillA      = { 0.70, 0.10, 0.11 },
+    fillB      = { 0.76, 0.12, 0.13 },
+    tip        = { 1.00, 0.85, 0.85 },
+    glow       = { 1.00, 0.40, 0.38 },
+    swirlA     = { 1.00, 0.55, 0.55 },
+    swirlB     = { 0.95, 0.35, 0.34 },
+    core       = { alpha = 0.2 },
+    deepColor  = { 0.55, 0.00, 0.03 },
+    shade      = { dark = 0.85, color = { 0.25, 0.00, 0.01 }, hot = 0.85, hotColor = { 1.00, 0.50, 0.40 } },
+    bubble     = { 1.00, 0.82, 0.80 },
+    splashFrom = { 1.00, 0.70, 0.68 },
+    splashTo   = { 0.85, 0.10, 0.12 },
+    -- Dark cracks across it after the game's (make_media.py, Shards), fitted to the bar's height and held still. The
+    -- light cloud layer draws the same cracks lit and closer together, as the game's are lit along their edges, and
+    -- glowing cracks drift faint between them. All toned down with the other two's veins (asked for), its crackle too.
+    swirl      = { texture = "Cracks", flow = { 0.3, 0 }, alpha = 0.5 },
+    clouds     = { texture = "Shards", fit = true, still = true, scale = 1, dark = 0.5, light = 0.15 },
+    burst      = { texture = "Spark", orient = true, wander = 120, buoyancy = 10, drag = 1.4 },
+})
+
+-- Artisan: crafting's look, asked for, after the game's ApplyingCrafting fill as a screenshot of it shows (a Runecloth
+-- Bandage, 2026-12-11): a blue, dark navy at the top (about 14, 33, 65) to sky blue near the bottom (90, 191, 240), a
+-- pale line along its base. Calm as the other three (water veins at half strength, a dark top and a bright base), with
+-- small glints in it as a craft takes shape, and a shine thrown off when it completes.
+Themes.Register("artisan", {
+    name = "Artisan",
+    crackle    = { rate = 0, energyRate = 0 },
+    fillA      = { 0.17, 0.43, 0.73 },
+    fillB      = { 0.20, 0.49, 0.79 },
+    tip        = { 0.88, 0.97, 1.00 },
+    glow       = { 0.55, 0.85, 1.00 },
+    swirlA     = { 0.78, 0.93, 1.00 },
+    swirlB     = { 0.36, 0.70, 1.00 },
+    core       = { alpha = 0.2 },
+    shade      = { dark = 0.75, color = { 0.02, 0.08, 0.22 }, hot = 0.4, hotColor = { 0.62, 0.88, 1.00 } },
+    bubble     = { 0.85, 0.96, 1.00 },
+    splashFrom = { 0.90, 0.98, 1.00 },
+    splashTo   = { 0.25, 0.60, 0.95 },
+    swirl      = { flow = { 1, 0 }, alpha = 0.8 },
+    burst      = { texture = "Star", buoyancy = 30, drag = 1.4 },
+    ambient    = {
+        -- Glints catching the light in the liquid, building up as the craft nears its end (CastBar.Update).
+        { area = "liquid", rate = 2.5, energyRate = 6, texture = "Star", size = { 5, 9 }, life = { 0.5, 1.1 },
+          vx = { -2, 2 }, vy = { 0, 3 }, buoyancy = 0, drag = 1, twinkle = 4,
+          from = { 0.92, 0.98, 1.00 }, to = { 0.40, 0.75, 1.00 } },
+    },
+})
+
+--------------------------------------------------------------------------------
 -- Shadow: darker and heavier than Void, the liquid for Shadow DoTs too (Marker.lua)
 --------------------------------------------------------------------------------
 

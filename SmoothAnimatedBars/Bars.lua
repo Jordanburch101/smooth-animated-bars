@@ -344,7 +344,17 @@ end
 
 -- Whether a spot is switched on.
 local function Wanted(spot)
+    if spot.want then return spot.want() and true or false end -- a spot of another file's (Bars.AddSpot)
     return ns.Core.Get(spot.key) and true or false
+end
+
+-- A bar of another file's, built and run as these are (CastBar.lua's). Its own fields: want (whether it is wanted, in
+-- place of its key's setting; previews honour it too), choice (its colour), gameTheme (the theme its Game Colour is,
+-- fallen back on where Class Color or Faction has no colour for its unit), exact (fed every frame, unsmoothed: a bar
+-- the game moves on purpose, such as a cast filling) and cast (drawn among the bar's own textures, under its border
+-- and spark).
+function Bars.AddSpot(spot)
+    SPOTS[#SPOTS + 1] = spot
 end
 
 -- The mask that shapes a bar: on the bar (target health, both mana bars), on the container around it (player
@@ -398,7 +408,7 @@ function Bars.FillEffects(b)
     elseif b.spot.plate and not b.spot.preview then
         key = b.side == "friend" and "plateFriendly" or "plateHealth"
     else
-        key = b.spot.key
+        key = b.spot.effects or b.spot.key -- a spot can take another's (every cast bar the player's: CastBar.lua)
     end
     b.opts = b.opts or {}
     for _, effect in ipairs(ns.Core.EFFECTS) do b.opts[effect] = ns.Core.Effect(key, effect) and true or false end
@@ -603,7 +613,10 @@ local function ThemeFor(b, choice)
             theme = theme:Resolve(b and b.unit, b and b.spot.preview, b and b.spot.class)
             if not theme then
                 if b then b.fromGame = true end
-                theme = Themes.FromColor(GameColor(b), Themes.Get(Themes.default), b and b.spot.plate)
+                -- A bar whose own look is a theme (a cast bar's cast type, spot.gameTheme) falls back on it, not on its
+                -- unit's power colour.
+                local own = b and b.spot.gameTheme and Themes.list[b.spot.gameTheme()]
+                theme = own or Themes.FromColor(GameColor(b), Themes.Get(Themes.default), b and b.spot.plate)
             end
         end
     end
@@ -833,6 +846,8 @@ local function ApplyColor(b, force)
         local c = ns.Themes.UnitColor(b.unit, b.spot.preview, b.spot.class)
         key = c and string.format("class:%.3f,%.3f,%.3f", c[1], c[2], c[3]) or ("class:none:" .. token)
     end
+    -- Its own look's theme in the key too, so a fallback onto it (ThemeFor) follows a cast bar's cast type.
+    if b.spot.gameTheme then key = key .. "|" .. b.spot.gameTheme() end
     if key ~= b.colorKey or force then
         b.colorKey = key
         b.liquid:SetTheme(ThemeFor(b, choice))
@@ -961,6 +976,9 @@ local function SetLive(b, live)
     if b.shadeFrame then b.shadeFrame:SetShown(live) end
     HideGameFill(b.bar, (live and not b.away) and 0 or 1, b.spot.external)
     if live then
+        -- A colour that follows the bar's state (a cast bar's cast type, spot.choice) may have moved while it was off,
+        -- when Recolor leaves a bar alone (a review found a cast bar turned on again keeping an old cast's look).
+        if b.spot.choice then ApplyColor(b) end
         Feed(b, false)
         b.liquid:Snap(b.width) -- the liquid is always full on its frame
         -- Drawn on its first update: new, it counts as quiet, and waiting for the idle rate left the bar empty (the
@@ -1358,7 +1376,9 @@ local function NewBar(spot, bar)
                    or Bars.unmasked[bar]) and 0 or SPILL
     clip:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, spill)
     clip:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", spill, -spill)
-    clip:SetClipsChildren(not spot.raid) -- a raid bar's liquid is cut by a mask (Bars.raid.MASK)
+    -- A raid bar's liquid is cut by a mask (Bars.raid.MASK), and a cast bar's: a clipping frame is drawn outside the
+    -- layer sorting, and both must sort among their bar's own textures.
+    clip:SetClipsChildren(not (spot.raid or spot.cast))
     clip:Hide()
     b.clip = clip
 
@@ -1431,6 +1451,22 @@ local function NewBar(spot, bar)
         tint:AddMaskTexture(b.mask)
         tint:Hide()
         b.plateTint = tint
+    elseif spot.cast then
+        -- A cast bar's border, spark, flash and text are textures of the bar itself, at its frame level: the liquid
+        -- goes in the layer under them (Bars.raid.LAYERS: into BORDER, over the bar's background), cut to the bar by a
+        -- square mask, its motes free to fly off.
+        b.liquid:SetLayerMap(Bars.raid.LAYERS)
+        b.mask = clip:CreateMaskTexture()
+        b.mask:SetTexture(Bars.raid.MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        b.mask:SetAllPoints(bar)
+        -- Its motes and particles cut as a clip frame would cut them (seen in game without: sparks far left of the bar,
+        -- where its liquid's frame reaches while the bar is part full): none left of the bar, room to fly above,
+        -- below and past its end.
+        b.moteMask = clip:CreateMaskTexture()
+        b.moteMask:SetTexture(Bars.raid.MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        b.moteMask:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, SPILL)
+        b.moteMask:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", SPILL, -SPILL)
+        for _, m in ipairs(b.liquid.motes) do m.tex:AddMaskTexture(b.moteMask) end
     elseif not Bars.unmasked[bar] then
         b.mask = BarMask(bar, spot.kind)
     end
@@ -1950,10 +1986,15 @@ local function UpdateBar(b, dt)
     end
     if lap then lap = Bars.TimeStep("bars > size and game fill", lap) end
 
-    b.feed = b.feed + dt
-    if b.feed >= FEED_EVERY then
-        b.feed = 0
-        Feed(b, true)
+    if spot.exact then
+        Feed(b, false) -- every frame, where the game puts it (a cast filling): eased, it trailed the game's spark
+        if spot.update then spot.update(b) end -- its own look at the bar each frame (a cast bar's, CastBar.lua)
+    else
+        b.feed = b.feed + dt
+        if b.feed >= FEED_EVERY then
+            b.feed = 0
+            Feed(b, true)
+        end
     end
     if lap then lap = Bars.TimeStep("bars > feed values", lap) end
 
@@ -2761,7 +2802,9 @@ end
 -- Show the liquid on the bars that are switched on, building each the first time it is wanted.
 -- Returns how many of the game's bars are showing it and how many were wanted but not found.
 function Bars.Apply()
-    local live, missing = 0, 0
+    -- live: the unit bars showing the liquid, which need the unit events; quiet: those that need none (a cast bar,
+    -- told by its own file's events), which only keep the updates running.
+    local live, missing, quiet = 0, 0, 0
     local waiting = AddPartySpots()
     Bars.raid.AddSpots()
     -- Raid-style frames come and go with the group: looked for while the setting is on.
@@ -2787,7 +2830,9 @@ function Bars.Apply()
         end
         if b then
             SetLive(b, want and not b.err)
-            if b.live then live = live + 1 end
+            if b.live then
+                if spot.cast then quiet = quiet + 1 else live = live + 1 end
+            end
         end
     end
     -- Other addons' bars (AddBar), on with their own setting; an adapter's (Adaptors/) with the frame's.
@@ -2798,9 +2843,9 @@ function Bars.Apply()
     end
     partyWaiting = waiting
     -- Previews follow the same settings, so the wizard shows each choice on them.
-    local any = live
+    local any = live + quiet
     for _, b in ipairs(previews) do
-        SetLive(b, (b.spot.always or ns.Core.Get(b.spot.key)) and not b.err and true or false)
+        SetLive(b, (b.spot.always or Wanted(b.spot)) and not b.err and true or false)
         if b.live then any = any + 1 end
     end
     local platesOn = PlatesWanted()
@@ -2853,7 +2898,7 @@ function Bars.Preview(bar, spec)
     if spec.flat then RaisePlate(b) end
     previews[#previews + 1] = b
     -- Only the first needs the driver started; the editor builds some forty, in combat too.
-    SetLive(b, (b.spot.always or ns.Core.Get(b.spot.key)) and not b.err and true or false)
+    SetLive(b, (b.spot.always or Wanted(b.spot)) and not b.err and true or false)
     if b.live and not (driver and driver:IsShown()) then Bars.Apply() end
     return b
 end
@@ -3458,6 +3503,12 @@ end
 -- After a colour choice changes, or once the player is known (class and faction themes).
 function Bars.ApplyColors()
     Each(function(b) ApplyColor(b, true) end)
+end
+
+-- One bar's colour looked at again (its spot's choice changed: a cast bar's cast type).
+function Bars.Recolor(bar)
+    local b = Bars.stateOf[bar]
+    if b and b.live then ApplyColor(b) end
 end
 
 -- After a theme of the player's changed: the bars showing it (and the Themes tab's bar of it) take it again, the others

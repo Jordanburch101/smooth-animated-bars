@@ -34,6 +34,10 @@ local DEFAULTS = {
     plateHealth  = false,
     -- Friendly nameplates' health, the same way (outside instances: the game keeps those there to itself)
     plateFriendly = false,
+    -- The cast bars (CastBar.lua): the player's, and the target's and focus's under their frames
+    castBar       = true,
+    targetCastBar = true,
+    focusCastBar  = true,
     -- Bars other addons hand us with SmoothAnimatedBars.AddBar (unit frame addons that hide the game's frames)
     externalBars = true,
     -- Those bars in the colours picked here for the frame each stands for (Bars.lua, ChoiceFor), not the other addon's
@@ -85,6 +89,12 @@ local DEFAULTS = {
     plateHealthColor  = "same",
     -- Friendly nameplates: their own colour by default, or "same" for the enemy plates'
     plateFriendlyColor = "game",
+    -- The cast bar's colour for each cast type: "game" for the game's own (gold, green, red, and Artisan for crafting),
+    -- or a theme key
+    castColor            = "game",
+    castChannelColor     = "game",
+    castInterruptedColor = "game",
+    castCraftColor       = "game",
     -- What Class Color gives a mob: "reaction", "game" (the bar's own colour), "class" (its own) or "own" (the player's)
     mobClassColor = "reaction",
     -- Effects, read live by the liquid
@@ -189,6 +199,9 @@ local COLOR_KEYS = {
     raid   = { health = "raidHealthColor", power = "raidPowerColor" },
     plate  = { health = "plateHealthColor" },
     friend = { health = "plateFriendlyColor" },
+    -- The cast bar's, by cast type (CastBar.lua): not health and power, and never following another frame's.
+    cast   = { cast = "castColor", channel = "castChannelColor", interrupted = "castInterruptedColor",
+               craft = "castCraftColor" },
 }
 local FOLLOWS = { target = "player", pet = "player", focus = "target", tot = "target", party = "player", prd = "player",
                   raid = "party", plate = "target", friend = "plate" }
@@ -272,9 +285,11 @@ function Core.PlatesUseClass()
 end
 
 local BAR_KEYS = { "playerHealth", "playerPower", "targetHealth", "targetPower", "petHealth", "petPower", "focusHealth",
-                   "focusPower", "totHealth", "totPower", "partyHealth", "partyPower", "prdHealth", "prdPower" }
+                   "focusPower", "totHealth", "totPower", "partyHealth", "partyPower", "prdHealth", "prdPower",
+                   "castBar", "targetCastBar", "focusCastBar" }
 
 local function ApplyBars(verbose)
+    ns.CastBar.Listen() -- its cast events, while its liquid is wanted
     local live, missing = ns.Bars.Apply()
     if missing > 0 and verbose then
         Core.Print("Could not find " .. missing .. " of the unit frame bars. /sab debug lists them.")
@@ -534,8 +549,9 @@ local function Clean(p)
     for frame, keys in pairs(COLOR_KEYS) do
         if frame ~= "player" then
             for _, key in pairs(keys) do
-                -- An unknown choice (a theme from a later version) goes back to the bar's own default.
-                if p[key] ~= "same" and p[key] ~= "game" and not ns.Themes.list[p[key]] then
+                -- An unknown choice (a theme from a later version) goes back to the bar's own default, and "same"
+                -- where there is nothing to follow (the cast bar's).
+                if (p[key] ~= "same" or not FOLLOWS[frame]) and p[key] ~= "game" and not ns.Themes.list[p[key]] then
                     p[key] = DEFAULTS[key] or "same"
                 end
             end
@@ -1463,6 +1479,8 @@ SlashCmdList.SMOOTHANIMATEDBARS = function(input)
         ns.Capture.Start("plates")
     elseif cmd == "capture party" then -- and a party member frame's
         ns.Capture.Start("party")
+    elseif cmd == "capture cast" then -- and the player's cast bar's
+        ns.Capture.Start("cast")
     elseif cmd == "capture raid" then -- and a raid-style frame's
         ns.Capture.Start("raid")
     elseif cmd == "setup" then

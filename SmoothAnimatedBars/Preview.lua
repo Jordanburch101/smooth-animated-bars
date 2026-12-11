@@ -1495,3 +1495,116 @@ function Preview.CreatePRD(parent)
     holder.health, holder.power, holder.bars = health, power, { health, power }
     return holder
 end
+
+-- The player's cast bar (CastBar.lua): the game's art for it (Mainline/CastingBarFrame.xml, at its 208 x 11) with a
+-- liquid in it, playing a cast to its end, a channel running out, a craft, and a cast cut short, in turn; or only the kind
+-- holder:Follow names (the editor's open card). Its art is the bar's own textures, as the game's, so the liquid sorts
+-- under the border, spark and text as it does in game (Bars.lua, spot.cast).
+local CAST_W, CAST_H = 208, 11
+-- Each kind's run: how long it fills or empties, how far a cut-short cast gets, and how long it rests after.
+local CAST_RUN = {
+    cast = { time = 1.8, rest = 0.7, text = "Fireball" },
+    channel = { time = 2.4, rest = 0.6, text = "Arcane Missiles" },
+    craft = { time = 2.4, rest = 0.7, text = "Copper Bar" },
+    interrupted = { time = 1.0, upTo = 0.55, rest = 1.2, text = "Fireball", cut = "Interrupted" },
+}
+local CAST_ORDER = { "cast", "channel", "craft", "interrupted" }
+
+function Preview.CreateCast(parent)
+    local holder = CreateFrame("Frame", nil, parent)
+    holder:SetSize(CAST_W, CAST_H + 12)
+    local bar = CreateFrame("StatusBar", nil, holder)
+    bar:SetSize(CAST_W, CAST_H)
+    bar:SetPoint("TOPLEFT")
+    local function Tex(layer, sub, atlas, l, t, r, b)
+        local tex = bar:CreateTexture(nil, layer, nil, sub)
+        if not Atlas(tex, atlas) then tex:SetColorTexture(0, 0, 0, layer == "BACKGROUND" and 0.6 or 0) end
+        tex:SetPoint("TOPLEFT", l, t)
+        tex:SetPoint("BOTTOMRIGHT", r, b)
+        return tex
+    end
+    Tex("BACKGROUND", 0, "ui-castingbar-textbox", 0, 0, 0, -12)
+    Tex("BACKGROUND", 2, "ui-castingbar-background", -1, 1, 1, -1)
+    Tex("ARTWORK", 4, "ui-castingbar-frame", -2, 2, 2, -2)
+    local fill = bar:CreateTexture(nil, "ARTWORK")
+    if not Atlas(fill, "ui-castingbar-filling-standard") then fill:SetColorTexture(1, 0.8, 0.2, 1) end
+    bar:SetStatusBarTexture(fill)
+    bar:SetMinMaxValues(0, 1)
+    bar:SetValue(0)
+    bar.text = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    bar.text:SetSize(185, 16)
+    bar.text:SetPoint("TOP", 0, -10)
+    local spark = bar:CreateTexture(nil, "OVERLAY", nil, 2)
+    if not Atlas(spark, "ui-castingbar-pip") then spark:SetColorTexture(1, 1, 1, 0.8) end
+    spark:SetSize(8, 20)
+    holder.castKind = "cast"
+    bar.state = ns.Bars.Preview(bar, { key = "castBar", frame = "cast", unit = "player", kind = "cast", cast = true,
+                                       exact = true, label = "preview cast bar",
+                                       choice = function() return ns.CastBar.Choice(holder.castKind) end,
+                                       gameTheme = function() return ns.CastBar.THEMES[holder.castKind] end,
+                                       -- On while any cast bar is, as the editor's cards are (their anyOf).
+                                       want = function()
+                                           local Get = ns.Core.Get
+                                           return Get("castBar") or Get("targetCastBar") or Get("focusCastBar")
+                                       end,
+                                       -- Its particles build up as the cast nears its end, as on the real bars.
+                                       update = function(b)
+                                           local v = bar:GetValue()
+                                           local f = holder.castKind == "channel" and 1 - v or v
+                                           b.liquid.ambientGain = f ^ ns.CastBar.BUILD
+                                           b.liquid.ownPace = true
+                                       end })
+    local step, t, follow = 1, 0, nil
+    local function Kind(kind)
+        if holder.castKind == kind then return end
+        holder.castKind = kind
+        ns.Bars.Recolor(bar)
+    end
+    local function Splash(intensity)
+        local b = bar.state
+        if b and b.live then b.liquid:Splash(intensity, b.width * 0.65, b.width) end
+    end
+    holder:SetScript("OnUpdate", function(_, elapsed)
+        t = t + elapsed * (holder.speed or 1)
+        local name = follow or CAST_ORDER[step]
+        local run = CAST_RUN[name]
+        local frac
+        if name == "channel" then
+            Kind("channel")
+            frac = math.max(0, 1 - t / run.time)
+        elseif name == "interrupted" then
+            local cut = t >= run.time * run.upTo
+            Kind(cut and "interrupted" or "cast")
+            -- Cut short: held where it was, then the game fills it, red, to its end.
+            frac = cut and (t >= run.time * run.upTo + 0.3 and 1 or run.upTo) or (t / run.time)
+            if cut and not holder.splashed then
+                holder.splashed = true
+                Splash(ns.CastBar.INTERRUPT)
+            end
+        else
+            Kind(name == "craft" and "craft" or "cast")
+            frac = math.min(1, t / run.time)
+        end
+        local ended = name ~= "interrupted" and t >= run.time
+        if ended and not holder.splashed then
+            holder.splashed = true
+            Splash(ns.CastBar.FINISH)
+        end
+        bar:SetValue(frac)
+        bar.text:SetText(name == "interrupted" and t >= run.time * run.upTo and run.cut or run.text)
+        spark:SetShown(not ended and not (name == "interrupted" and t >= run.time * run.upTo + 0.3))
+        spark:SetPoint("CENTER", bar, "LEFT", frac * CAST_W, 0)
+        if t >= run.time + run.rest then
+            t, holder.splashed = 0, nil
+            if not follow then step = step % #CAST_ORDER + 1 end
+        end
+    end)
+    -- Plays only this kind (the editor's open card's), or every kind in turn (nil).
+    function holder.Follow(_, kind)
+        if follow == kind then return end
+        follow, t, holder.splashed = kind, 0, nil
+    end
+    function holder.SetScene() end -- the frames' scenes are not a cast bar's
+    holder.bar, holder.bars = bar, { bar }
+    return holder
+end

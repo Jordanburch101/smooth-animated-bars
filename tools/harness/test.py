@@ -254,7 +254,11 @@ end)()""")
 gone = [m for m in missing.split(",") if m and not os.path.exists(os.path.join(media, m + ".tga"))]
 check(not gone, f"every texture the liquid uses is in Media/ {gone}")
 lua.execute("SlashCmdList.SMOOTHANIMATEDBARS('debug')")
-dbg = [m for m in chat(lua) if "value secret" in m and ("|r player " in m or "|r target " in m)]
+dbg = [m for m in chat(lua) if "value secret" in m and ("|r player " in m or "|r target " in m)
+       and "cast bar" not in m]
+cast_dbg = [m for m in chat(lua) if "|r player cast bar" in m]
+check(len(cast_dbg) == 1 and "live yes" in cast_dbg[0] and "mask yes" in cast_dbg[0],
+      f"/sab debug reports the cast bar too ({cast_dbg})")
 check(len(dbg) == 4 and all("live yes" in m and "mask yes" in m and "error" not in m for m in dbg),
       f"/sab debug reports each bar ({len(dbg)} lines)")
 # /sab party: what the party frames show, without touching them. One member in a group, its unit kept secret.
@@ -409,7 +413,9 @@ OPTION_KEYS = ["playerHealth", "healthColor", "playerPower", "powerColor", "targ
                "lightning", "animationSpeed", "waveIntensity", "animationFps", "dots", "dotKillIcon", "heals", "shield", "weakenedSoul", "manaBuild", "rageFury", "externalBars", "externalColors",
                "playerHealthHeight", "playerPowerHeight", "targetHealthHeight", "targetPowerHeight",
                "focusHealthHeight", "focusPowerHeight", "petHealthHeight", "petPowerHeight", "totHealthHeight",
-               "totPowerHeight", "partyHealthHeight", "partyPowerHeight"]
+               "totPowerHeight", "partyHealthHeight", "partyPowerHeight",
+               "castBar", "targetCastBar", "focusCastBar", "castColor", "castChannelColor", "castInterruptedColor",
+               "castCraftColor"]
 keys = list(lua.eval("__ns.Editor.Keys()").values())
 check(sorted(keys) == sorted(OPTION_KEYS), f"the editor has a control for every setting ({sorted(set(keys) ^ set(OPTION_KEYS))})")
 check(all(lua.eval(f"__settings.{k} ~= nil") for k in OPTION_KEYS),
@@ -448,7 +454,7 @@ labels = lua.eval("""(function()
     for key, t in pairs(__card(1).colour.tiles) do out[#out + 1] = t.name end
     return table.concat(out, '|')
 end)()""").split("|")
-check("Game Colour" in labels and "Class Color" in labels and "Item Quality" not in labels and len(labels) == 26
+check("Game Colour" in labels and "Class Color" in labels and "Item Quality" not in labels and len(labels) == 30
       and not lua.eval("__card(1).colour.follow"),
       f"Player's Health: a tile for the game colour and every theme, and nothing to follow ({len(labels)})")
 check(lua.eval("__card(1).drawer.shown and __card(1).colour.shown") and not lua.eval("__card(2).drawer.shown"),
@@ -2298,7 +2304,7 @@ lua2 = session()
 lua2.execute("__ns.Editor.Open('player')")
 tiles = lua2.eval("__ns.Editor.State().ui.pages.player.cards[1].colour.tiles")
 keys = list(tiles.keys())
-check(len(keys) == 26, f"the editor has a tile for the game colour and every theme ({len(keys)})")
+check(len(keys) == 30, f"the editor has a tile for the game colour and every theme ({len(keys)})")
 broken = []
 for key in keys:
     lua2.execute(f"__settings.healthColor:SetValue('{key}'); __settings.powerColor:SetValue('{key}')")
@@ -3307,9 +3313,10 @@ dm = session("{ setupDone = true, heals = false, shield = false, weakenedSoul = 
 run(dm, 0.5)
 check(dm.eval("__ns.Core.db.dots") is False and not dm.eval("__ns.Dots.IsEnabled()")
       and dm.eval("(__ns.Marker.State())") is None, "off by default: no tracking, no marker built")
+# The cast bar's own events (CastBar.lua) are the cast bar's, not the DoT tracking's.
 LISTENING = """(function()
     for _, f in ipairs(__frames) do
-        for e in pairs(f.events) do
+        for e in pairs(not __ns.CastBar.ours[f] and f.events or {}) do
             if e:find('^UNIT_SPELLCAST') or e == 'UNIT_COMBAT' then return true end
         end
     end
@@ -3813,7 +3820,7 @@ hm = session("{ setupDone = true }", "__player.class = 'PRIEST'")
 run(hm, 0.5)
 HEAL_EVENTS = """(function()
     for _, f in ipairs(__frames) do
-        if f.events.UNIT_SPELLCAST_CHANNEL_START then return true end
+        if not __ns.CastBar.ours[f] and f.events.UNIT_SPELLCAST_CHANNEL_START then return true end
     end
     return false
 end)()"""
@@ -4751,8 +4758,8 @@ rf.execute("""
             if f.parent == mover then return f end
         end
     end
-    function __listens(e)
-        for _, f in ipairs(__frames) do if f.events[e] then return true end end
+    function __listens(e) -- but the cast bar's own frame (CastBar.lua)
+        for _, f in ipairs(__frames) do if not __ns.CastBar.ours[f] and f.events[e] then return true end end
         return false
     end
 """)
@@ -7523,13 +7530,318 @@ sp.execute("SlashCmdList.SMOOTHANIMATEDBARS('')")
 run(sp, 0.3)
 check(not any("Error" in m for m in chat(sp)), "no errors")
 
+print("== the player's cast bar (CastBar.lua)")
+cb = session()
+cb.execute("""
+    __cb = PlayerCastingBarFrame
+    function __b() return __ns.Bars.stateOf[__cb] end
+    function __theme() return __b().liquid.theme.name end
+""")
+run(cb, 0.2)
+check(cb.eval("__b() ~= nil and __b().live") and not cb.eval("__b().clip.clipsChildren")
+      and cb.eval("__b().mask ~= nil and __b().mask.file:find('Square') ~= nil"),
+      "the player's cast bar gets a liquid, cut by a square mask of ours, not a clipping frame")
+check(cb.eval("__b().liquid.body.layer") == "BORDER" and cb.eval("__cb.Border.layer") == "ARTWORK"
+      and cb.eval("__b().clip.useParentLevel"),
+      "drawn at the bar's level in its BORDER layer: under the game's border, spark, flash and text")
+check(cb.eval("__b().asleep") is True and not cb.eval("__cb.shown"), "no cast: the bar hidden, its liquid asleep")
+cb.execute("__g = __cast('cast', 1.5)")
+run(cb, 0.05)
+check(cb.eval("__cb.fill.alpha") == 0 and cb.eval("__cb.fill.atlas") == "ui-castingbar-filling-standard",
+      "a cast: the game's fill, swapped and at full alpha again, hidden under the liquid")
+check(cb.eval("__theme()") == "Spellfire", "a cast in gold (Spellfire)")
+same = True
+for _ in range(20):
+    run(cb, 1 / 60)
+    same = same and cb.eval("__b().proxy.value == __cb.value and __b().proxy.interpolation == nil")
+check(same, "fed every frame, unsmoothed: the liquid's front where the game's spark is")
+# Its particles build up as the cast nears its end, and never show left of the bar.
+check(cb.eval("__b().moteMask ~= nil and __b().liquid.motes[1].tex.masks ~= nil") and cb.eval(
+      "(function() for _, m in ipairs(__b().liquid.motes[1].tex.masks) do if m == __b().moteMask then return true end end"
+      " return false end)()"), "its motes cut by a mask of their own, from the bar's left edge")
+early = cb.eval("__b().liquid.ambientGain")
+e0 = cb.eval("__b().liquid.energy")
+cb.execute("__fire('UNIT_SPELLCAST_SUCCEEDED', 'player', 'Cast-other', 2)")
+check(cb.eval("__b().liquid.energy") == e0, "an instant spell during the cast: no splash")
+run(cb, 1.0)
+late = cb.eval("__b().liquid.ambientGain")
+check(early < 0.1 and late > 0.6 and late <= 1, f"its particles build up through the cast ({early:.2f}, then {late:.2f})")
+run(cb, 0.5)
+cb.execute("__castEnd('done', __g)")
+check(cb.eval("__b().liquid.energy") > e0 + 0.5 and cb.eval("__cb.fill.atlas") == "ui-castingbar-full-standard",
+      "its completion: a splash off the front")
+run(cb, 0.05)
+check(cb.eval("__cb.fill.alpha") == 0, "the game's full art swapped in, hidden too")
+run(cb, 1)
+check(not cb.eval("__cb.shown") and cb.eval("__b().asleep") is True, "faded out and hidden: the liquid asleep again")
+cb.execute("__g = __cast('channel', 2)")
+run(cb, 0.1)
+check(cb.eval("__theme()") == "Emerald" and cb.eval("__cb.shown"), "a channel in green (Emerald)")
+check(cb.eval("__b().liquid.ambientGain") < 0.1, "a channel's build up too as it runs out: little at its start")
+cb.execute("__castEnd('channel interrupted', __g)")
+check(cb.eval("__theme()") == "Crimson", "a channel interrupted: red (Crimson)")
+run(cb, 1)
+cb.execute("__g = __cast('cast', 2)")
+run(cb, 0.3)
+check(cb.eval("__theme()") == "Spellfire", "the next cast: gold again")
+cb.execute("__castEnd('interrupted', __g)")
+check(cb.eval("__theme()") == "Crimson" and cb.eval("__ns.CastBar.going") is None, "a cast interrupted: red")
+check(cb.eval("__b().liquid.cloudDark.u == 0 and __b().liquid.cloudDark.v == 0 and __b().liquid.cloudLight.v == 0"),
+      "its still cracks drawn from their top, not where Spellfire's clouds had drifted to")
+run(cb, 1)
+check(cb.eval("__theme()") == "Crimson", "red while the game's bar holds and fades")
+run(cb, 2)
+check(cb.eval("__theme()") == "Spellfire", "gold again once faded (Edit Mode shows the bar with no cast going)")
+cb.execute("__fire('UNIT_SPELLCAST_FAILED', 'player', 'Cast-x', 3); __g = __cast('cast', 1)")
+run(cb, 0.1)
+cb.execute("__fire('UNIT_SPELLCAST_FAILED', 'player', 'Cast-y', 4)")
+check(cb.eval("__theme()") == "Spellfire" and cb.eval("__ns.CastBar.BY_UNIT.player.going") == "cast",
+      "another spell pressed during a cast fails with its own GUID: the cast goes on, gold (the game's castID check)")
+e0 = cb.eval("__b().liquid.energy")
+cb.execute("__fire('UNIT_SPELLCAST_SUCCEEDED', 'player', __g, 1)")
+check(cb.eval("__b().liquid.energy") > e0, "and its completion still splashes")
+cb.execute("__fire('UNIT_SPELLCAST_STOP', 'player', __g, 1)")
+run(cb, 3)
+cb.execute("__g = __cast('cast', 1)")
+run(cb, 0.1)
+cb.execute("__fire('UNIT_SPELLCAST_FAILED', 'player', __g, 4)")
+check(cb.eval("__theme()") == "Crimson", "a failure of the cast going: red")
+run(cb, 3)
+cb.execute("__g = __cast('channel', 2)")
+run(cb, 0.1)
+cb.execute("__fire('UNIT_SPELLCAST_FAILED', 'player', 'Cast-z9', 4); __fire('UNIT_SPELLCAST_INTERRUPTED', 'player', 'Cast-z9', 4)")
+check(cb.eval("__theme()") == "Emerald", "a spell failing during a channel: the channel stays green")
+cb.execute("__castEnd('channel done', __g)")
+run(cb, 3)
+# Two interrupts close together: only the second's timer clears its red.
+cb.execute("__g = __cast('cast', 2)")
+run(cb, 0.1)
+cb.execute("__castEnd('interrupted', __g)")
+run(cb, 1.0)
+cb.execute("__g = __cast('cast', 2)")
+run(cb, 0.8)
+cb.execute("__castEnd('interrupted', __g)")
+run(cb, 0.8)
+check(cb.eval("__theme()") == "Crimson", "a second interrupt soon after the first: red until its own timer, not the first's")
+run(cb, 2)
+check(cb.eval("__theme()") == "Spellfire", "then gold again")
+cb.execute("__g = __cast('cast', 1); __fire('UNIT_SPELLCAST_FAILED', 'player', __g, 4)")
+check(cb.eval("__theme()") == "Crimson", "a failure during a cast: red")
+cb.execute("__g = __cast('cast', 1); __castEnd('done', __g); __fire('UNIT_SPELLCAST_FAILED', 'player', 'Cast-z', 5)")
+check(cb.eval("__theme()") == "Spellfire", "a failure with no cast going (out of range): the bar fading out stays gold")
+# Crafting: a look of its own (the game's ApplyingCrafting), told by UnitCastingInfo's isTradeSkill; a cast all the same.
+run(cb, 3)
+cb.execute("__g = __cast('craft', 2)")
+run(cb, 0.1)
+check(cb.eval("__theme()") == "Artisan" and cb.eval("__ns.CastBar.BY_UNIT.player.going") == "cast",
+      "a craft in its own look (Artisan), a cast all the same")
+e0 = cb.eval("__b().liquid.energy")
+cb.execute("__castEnd('done', __g)")
+check(cb.eval("__b().liquid.energy") > e0, "a craft completed: the splash off its front")
+run(cb, 0.5)
+cb.execute("__g = __cast('cast', 1)")
+run(cb, 0.1)
+check(cb.eval("__theme()") == "Spellfire", "the next spell: gold again")
+cb.execute("__castEnd('done', __g); __g = __cast('craft', 2)")
+run(cb, 0.3)
+cb.execute("__castEnd('interrupted', __g)")
+check(cb.eval("__theme()") == "Crimson", "a craft interrupted: red, as the game shows it")
+run(cb, 3)
+cb.execute("__g = __cast('craft secret', 1)")
+run(cb, 0.1)
+check(cb.eval("__theme()") == "Spellfire", "a craft whose isTradeSkill came secret: never compared, shown as a cast")
+cb.execute("__castEnd('done', __g)")
+run(cb, 3)
+cb.execute("__settings.castCraftColor:SetValue('frost'); __g = __cast('craft', 1)")
+run(cb, 0.1)
+check(cb.eval("__theme()") == cb.eval("__ns.Themes.Get('frost').name"), "Crafting's own colour setting")
+cb.execute("__castEnd('done', __g); __settings.castCraftColor:SetValue('game')")
+run(cb, 3)
+# Secret arguments, as Forever may give a unit's casts: never compared.
+cb.execute("__g = __cast('cast', 1)")
+run(cb, 0.05)
+cb.execute("__b().liquid.energy = 0; __fire('UNIT_SPELLCAST_SUCCEEDED', 'player', __secret(), 6)")
+check(cb.eval("__b().liquid.energy") > 0, "a secret cast GUID: taken as the cast's own, not compared")
+run(cb, 1.5)
+cb.execute("""__g = __cast('channel', 1)
+    __fire('UNIT_SPELLCAST_CHANNEL_STOP', 'player', __secret(), 7, __secret())""")
+check(cb.eval("__theme()") == "Crimson", "a channel stopped by a secret interrupter: red")
+run(cb, 1.5)
+cb.execute("__settings.castBar:SetValue(false)")
+cb.execute("__g = __cast('cast', 1)")
+run(cb, 0.1)
+check(not cb.eval("__b().live") and cb.eval("__cb.fill.alpha") == 1
+      and not cb.eval("__ns.CastBar.events.events.UNIT_SPELLCAST_START"),
+      "Cast Bar off: the game's own cast bar, and no cast events listened to")
+cb.execute("__settings.castBar:SetValue(true)")
+run(cb, 0.1)
+check(cb.eval("__b().live") and cb.eval("__cb.fill.alpha") == 0 and cb.eval("__ns.CastBar.events.events.UNIT_SPELLCAST_START"),
+      "and on again")
+# The colours: Game Colour is the game's for each cast type; a theme picked for one shows on that type only.
+run(cb, 1.5)
+cb.execute("__settings.castChannelColor:SetValue('frost'); __g = __cast('cast', 1)")
+run(cb, 0.1)
+check(cb.eval("__theme()") == "Spellfire", "a channel's colour picked: a cast still Game Colour (gold)")
+cb.execute("__castEnd('interrupted', __g)")
+run(cb, 1.5)
+cb.execute("__g = __cast('channel', 1)")
+run(cb, 0.1)
+check(cb.eval("__theme()") == cb.eval("__ns.Themes.Get('frost').name"), "a channel in the colour picked for channels")
+cb.execute("__ns.Core.Try('castChannelColor', 'fire')")
+check(cb.eval("__theme()") == cb.eval("__ns.Themes.Get('fire').name"), "a colour tried in the editor shows on it at once")
+cb.execute("__ns.Core.Try(nil); __settings.castChannelColor:SetValue('game')")
+check(cb.eval("__theme()") == "Emerald", "Game Colour again: green")
+cb.execute("SlashCmdList.SMOOTHANIMATEDBARS('off')")
+check(not cb.eval("__ns.Core.db.castBar") and not cb.eval("__b().live"), "/sab off turns the cast bar's liquid off too")
+cb.execute("SlashCmdList.SMOOTHANIMATEDBARS('on')")
+check(cb.eval("__ns.Core.db.castBar") and cb.eval("__b().live"), "and /sab on back on")
+# The target's and focus's cast bars, under their frames: the same liquid, told apart by unit.
+cb.execute("""__tb, __fb = TargetFrameSpellBar, FocusFrameSpellBar
+    function __st(bar) return __ns.Bars.stateOf[bar] end
+    function __tname(bar) return __st(bar).liquid.theme.name end""")
+run(cb, 2)
+check(cb.eval("__st(__tb) ~= nil and __st(__tb).live and __st(__fb) ~= nil and __st(__fb).live")
+      and cb.eval("__st(__tb).liquid.body.layer") == "BORDER",
+      "the target's and focus's cast bars get the liquid too, under their own border and spark")
+cb.execute("__settings.castChannelColor:SetValue('game'); __mine = __theme(); __tg = __cast('channel', 2, 'target')")
+run(cb, 0.1)
+check(cb.eval("__tname(__tb)") == "Emerald" and cb.eval("__theme() == __mine"),
+      "the target channelling: its bar green, yours untouched")
+same = True
+for _ in range(10):
+    run(cb, 1 / 60)
+    same = same and cb.eval("__st(__tb).proxy.value == __tb.value")
+check(same, "fed every frame, as yours")
+cb.execute("__castEnd('channel interrupted', __tg, 'target')")
+check(cb.eval("__tname(__tb)") == "Crimson", "kicked: red")
+run(cb, 3)
+cb.execute("__fg = __cast('cast', 1, 'focus')")
+run(cb, 0.1)
+cb.execute("__castEnd('interrupted', __fg, 'focus')")
+check(cb.eval("__tname(__fb)") == "Crimson" and cb.eval("__tname(__tb)") == "Spellfire", "the focus's interrupted, on its own bar")
+run(cb, 3)
+# A new target already casting: looked up as the game's bar does, a secret name never compared.
+cb.execute("__casting.target = { kind = 'channel', name = __secret() }; __fire('PLAYER_TARGET_CHANGED')")
+check(cb.eval("__tname(__tb)") == "Emerald" and cb.eval("__ns.CastBar.BY_UNIT.target.going") == "channel",
+      "a new target already channelling (its spell's name secret): green")
+cb.execute("__casting.target = nil; __fire('PLAYER_TARGET_CHANGED')")
+check(cb.eval("__tname(__tb)") == "Spellfire" and cb.eval("__ns.CastBar.BY_UNIT.target.going") is None,
+      "a new target casting nothing: back to a cast's colour, nothing going")
+cb.execute("__casting.target = { kind = 'cast', name = 'Frostbolt' }; __fire('PLAYER_TARGET_CHANGED')")
+cb.execute("__st(__tb).sight = 'shown'; __st(__tb).liquid.energy = 0; __fire('UNIT_SPELLCAST_SUCCEEDED', 'target', 'Cast-99', 9)")
+check(cb.eval("__st(__tb).liquid.energy") > 0, "its cast, met mid-way, splashes as it lands (its GUID unknown)")
+cb.execute("__casting.target = nil")
+# Met mid-cast with its castID known (UnitCastingInfo's seventh return): another spell of its succeeding is not its end.
+cb.execute("__casting.target = { kind = 'cast', name = 'Frostbolt', guid = 'Cast-77' }; __fire('PLAYER_TARGET_CHANGED')")
+cb.execute("__st(__tb).sight = 'shown'; __st(__tb).liquid.energy = 0; __fire('UNIT_SPELLCAST_SUCCEEDED', 'target', 'Cast-78', 9)")
+check(cb.eval("__st(__tb).liquid.energy") == 0 and cb.eval("__ns.CastBar.BY_UNIT.target.going") == "cast",
+      "a new target met mid-cast: its castID read, an instant spell of its succeeding is not the cast's end")
+cb.execute("__fire('UNIT_SPELLCAST_SUCCEEDED', 'target', 'Cast-77', 9)")
+check(cb.eval("__st(__tb).liquid.energy") > 0, "its own completion splashes")
+cb.execute("__casting.target = nil; __fire('PLAYER_TARGET_CHANGED')")
+run(cb, 3)
+# Turned off mid-channel and on again with nothing going: the look follows, though recolouring waits while it is off.
+cb.execute("__tg = __cast('channel', 2, 'target')")
+run(cb, 0.1)
+check(cb.eval("__tname(__tb)") == "Emerald", "the target channelling: green")
+cb.execute("__settings.targetCastBar:SetValue(false)")
+run(cb, 0.1)
+cb.execute("__castEnd('channel done', __tg, 'target'); __settings.targetCastBar:SetValue(true)")
+run(cb, 0.1)
+check(cb.eval("__tname(__tb)") == "Spellfire", "turned off, the channel ending meanwhile, on again: a cast's look")
+cb.execute("__tg = __cast('cast', 1, 'target')")
+run(cb, 0.1)
+check(cb.eval("__tname(__tb)") == "Spellfire", "and its next cast gold")
+cb.execute("__castEnd('done', __tg, 'target')")
+run(cb, 3)
+# Class Color where the unit has none (a mob, Mob's Class off): the cast type's own look, not its power colour.
+cb.execute("__settings.mobClassColor:SetValue('game'); __settings.castColor:SetValue('class'); __settings.castChannelColor:SetValue('class')")
+cb.execute("__tg = __cast('cast', 1, 'target')")
+run(cb, 0.1)
+check(cb.eval("__tname(__tb)") == "Spellfire", "Class Color on a mob's cast: the cast's own look (Spellfire)")
+cb.execute("__castEnd('done', __tg, 'target'); __tg = __cast('channel', 1, 'target')")
+run(cb, 0.1)
+check(cb.eval("__tname(__tb)") == "Emerald", "and a channel's (Emerald), following the cast type")
+cb.execute("""__castEnd('channel done', __tg, 'target'); __settings.castColor:SetValue('game')
+    __settings.castChannelColor:SetValue('game'); __settings.mobClassColor:SetValue('reaction')""")
+run(cb, 3)
+# Your own bar turned on mid-channel (or a /reload): its cast looked up, green, its build up running the right way.
+cb.execute("__settings.castBar:SetValue(false)")
+run(cb, 0.1)
+cb.execute("__g = __cast('channel', 3)")
+run(cb, 0.3)
+cb.execute("__settings.castBar:SetValue(true)")
+run(cb, 0.2)
+check(cb.eval("__theme()") == "Emerald" and cb.eval("__ns.CastBar.BY_UNIT.player.going") == "channel"
+      and cb.eval("__b().liquid.ambientGain") < 0.2,
+      f"your cast bar turned on mid-channel: green, its particles building as it runs out ({cb.eval('__b().liquid.ambientGain'):.2f})")
+cb.execute("__castEnd('channel done', __g)")
+run(cb, 3)
+# Effects: every cast bar takes the ones set on the Casts card (the player's cast bar's own).
+cb.execute("__ns.Core.SetEffect('castBar', 'bubbles', false)")
+check(cb.eval("__st(__tb).opts.bubbles") is False and cb.eval("__b().opts.bubbles") is False,
+      "the Casts card's own effects reach the target's and focus's cast bars too")
+cb.execute("__ns.Core.ClearEffects('castBar')")
+cb.execute("__settings.targetCastBar:SetValue(false)")
+run(cb, 0.1)
+check(not cb.eval("__st(__tb).live") and cb.eval("__b().live") and cb.eval("__st(__fb).live")
+      and not cb.eval("__ns.CastBar.BY_UNIT.target.events.events.UNIT_SPELLCAST_START")
+      and not cb.eval("__ns.CastBar.BY_UNIT.target.events.events.PLAYER_TARGET_CHANGED"),
+      "Your Target's Cast Bar off: only it back to the game's, and its events no longer listened to")
+cb.execute("__settings.targetCastBar:SetValue(true)")
+run(cb, 0.1)
+check(cb.eval("__st(__tb).live"), "and on again")
+
+# The editor: a Cast Bar frame on the screen, its cards, and an example playing the open card's kind of cast.
+cb.execute("function __click(b) b.scripts.OnClick(b) end; __ns.Editor.Open('cast'); __pg = __ns.Editor.State().ui.pages.cast; __ex = __ns.Editor.State().ui.examples.cast")
+run(cb, 0.2)
+check(cb.eval("#__pg.cards") == 4 and not cb.eval("__pg.cards[1].check.shown") and cb.eval("__pg.cards[1].tabs.effects ~= nil")
+      and cb.eval("next(__pg.cards[2].tabs)") is None
+      and cb.eval("__pg.rows.castBar ~= nil and __pg.rows.targetCastBar ~= nil and __pg.rows.focusCastBar ~= nil")
+      and cb.eval("__pg.items[1] == __pg.rows.castBar"),
+      "the editor's Cast Bar: an on/off for yours, your target's and your focus's first, then Casts with the effects, "
+      "Channels, Crafting and Interrupted with only their colour")
+check(cb.eval("__ns.Editor.State().ui.hots.cast.shown") and cb.eval("__ex ~= nil and __ex:GetScale()") == 0.9,
+      "a Cast Bar example on the screen, with its spot to click")
+check(cb.eval("__ex.castKind") == "cast", "the open card's kind (Casts) plays on it")
+cb.execute("__click(__pg.cards[2].header)")
+run(cb, 0.3)
+check(cb.eval("__ex.castKind") == "channel" and cb.eval("__ns.Bars.stateOf[__ex.bar].liquid.theme.name") == "Emerald",
+      "Channels opened: the example plays a channel, in its colour")
+cb.execute("__click(__pg.cards[2].colour.tiles.frost)")
+run(cb, 0.1)
+check(cb.eval("__ns.Core.db.castChannelColor") == "frost"
+      and cb.eval("__ns.Bars.stateOf[__ex.bar].liquid.theme.name") == cb.eval("__ns.Themes.Get('frost').name")
+      and cb.eval("__pg.cards[2].summary.text") == cb.eval("__ns.Themes.Get('frost').name"),
+      "a tile picked: saved, on the example, and named on the card")
+cb.execute("__click(__pg.cards[3].header)")
+run(cb, 1.0)
+check(cb.eval("__ex.castKind") == "craft" and cb.eval("__ns.Bars.stateOf[__ex.bar].liquid.theme.name") == "Artisan",
+      "Crafting opened: the example plays a craft, in its colour (Artisan)")
+cb.execute("__click(__pg.cards[4].header)")
+run(cb, 1.0)
+check(cb.eval("__ex.castKind") == "interrupted", "Interrupted opened: a cast cut short plays")
+cb.execute("__pg.open = nil; __ns.Editor.Refresh()")
+run(cb, 6)
+check(cb.eval("__ex.castKind") in ("cast", "channel", "craft", "interrupted"), "none open: every kind in turn")
+cb.execute("__settings.castBar:SetValue(false)")
+check(not cb.eval("__pg.cards[2].summary.text").startswith("Off"),
+      "your cast bar off, your target's on: the colours still there to change")
+run(cb, 0.1)
+check(cb.eval("__ns.Bars.stateOf[__ex.bar].live"), "and the example still shows them in its liquid")
+cb.execute("__settings.targetCastBar:SetValue(false); __settings.focusCastBar:SetValue(false)")
+check(cb.eval("__pg.cards[2].summary.text").startswith("Off"), "all three off: off")
+cb.execute("""for _, k in ipairs({ 'castBar', 'targetCastBar', 'focusCastBar' }) do __settings[k]:SetValue(true) end
+    __settings.castChannelColor:SetValue('game'); __ns.Editor.Close()""")
+check(not any("Error" in m for m in chat(cb)), "no errors")
+
 print("== our options in Edit Mode's dialog (EditModePanel.lua)")
 # The game's dialog as Forever's (Blizzard_EditMode/Shared/EditModeDialogs.lua): UpdateDialog runs its four steps in
 # this order, and its size step lays the box out round every shown child that does not opt out (ResizeLayoutMixin), by
 # reading the children's Lua fields. The frames carry their system and index as the game's XML gives them; the Party
 # frame answers its Raid-Style Party Frames setting.
 EDIT_MODE = """
-    Enum.EditModeSystem = { UnitFrame = 3, PersonalResourceDisplay = 21 }
+    Enum.EditModeSystem = { UnitFrame = 3, CastBar = 2, PersonalResourceDisplay = 21 }
     Enum.EditModeUnitFrameSystemIndices = { Player = 1, Target = 2, Focus = 3, Party = 4, Raid = 5, Boss = 6, Arena = 7,
                                             Pet = 8 }
     Enum.EditModeUnitFrameSetting = { UseRaidStylePartyFrames = 5 }
@@ -7537,6 +7849,7 @@ EDIT_MODE = """
     sys(PlayerFrame, 'Player'); sys(TargetFrame, 'Target'); sys(FocusFrame, 'Focus'); sys(PetFrame, 'Pet')
     sys(PartyFrame, 'Party')
     PersonalResourceDisplayFrame.system = Enum.EditModeSystem.PersonalResourceDisplay
+    PlayerCastingBarFrame.system = Enum.EditModeSystem.CastBar
     CompactRaidFrameContainer = CreateFrame('Frame', 'CompactRaidFrameContainer', UIParent)
     sys(CompactRaidFrameContainer, 'Raid')
     __boss = CreateFrame('Frame', nil, UIParent); sys(__boss, 'Boss')
@@ -7605,7 +7918,8 @@ FRAME_CASES = [("PlayerFrame", "player", "playerHealth,playerPower", 2, 2),
                ("PetFrame", "pet", "petHealth,petPower", 2, 2),
                ("PartyFrame", "party", "partyHealth,partyPower", 2, 2),
                ("CompactRaidFrameContainer", "raid", "raidHealth,raidPower", 2, 0),
-               ("PersonalResourceDisplayFrame", "prd", "prdHealth,prdPower", 2, 0)]
+               ("PersonalResourceDisplayFrame", "prd", "prdHealth,prdPower", 2, 0),
+               ("PlayerCastingBarFrame", "cast", "", 4, 0)]
 for gf, fid, keys, swatches, sliders in FRAME_CASES:
     em.execute(f"__dlg:AttachToSystemFrame({gf})")
     got = em.eval(f"(function() local t = {{}} for k in pairs(__P('{fid}').checks) do t[#t + 1] = k end"
@@ -7770,6 +8084,20 @@ em.execute("__settings.targetHealth:SetValue(true); __click(__tp.more)")
 check(em.eval("__ns.Editor.State().section") == "target", "its More Options opens the editor at Target")
 em.execute("SmoothAnimatedBarsEditor:Hide(); __dlg:AttachToSystemFrame(CompactRaidFrameContainer)")
 check(em.eval("__P('raid').swatches[1].text.text") == "Game Colour", "Raid's colours, the raid frames' own by default")
+# The cast bar's: one Cast Bar Liquid check, a colour for each cast type, Game Colour painted the game's for each.
+em.execute("__dlg:AttachToSystemFrame(PlayerCastingBarFrame); __cp = __P('cast')")
+check(em.eval("#__cp.rows") == 3 and em.eval("__cp.rows[1].spec.key") == "castBar"
+      and em.eval("__cp.rows[2].spec.key") == "targetCastBar" and em.eval("__cp.swatches[2].text.text") == "Game Colour"
+      and em.eval("__cp.swatches[1].box.swatch ~= nil"),
+      "the cast bar's: yours, your target's and your focus's on/off, Casts, Channels, Crafting and Interrupted, each Game "
+      "Colour")
+em.execute("""__t = CreateFrame('Button', nil, UIParent); __t:SetSize(40, 20)
+    __ns.Editor.PaintTile(__t, 'emerald', 'cast', 'channel')""")
+check(em.eval("__cp.swatches[2].box.wisps.file == __t.wisps.file and __cp.swatches[2].box.vein.file == __t.vein.file"),
+      "Channels' Game Colour painted as the game's green (Emerald)")
+em.execute("__click(__cp.swatches[4].box)")
+check(em.eval("__fly.title.text") == "Interrupted Colour", "its flyout titled for the cast type")
+em.execute("__click(__cp.swatches[4].box)")
 # Raid-Style Party Frames switched in the box: the game updates the dialog (UpdateSystemSetting), not attach again.
 em.execute("__dlg:AttachToSystemFrame(PartyFrame); __raidStyle = true; __dlg:UpdateDialog(PartyFrame)")
 check(em.eval("__ns.EditMode.State().current") == "raid" and em.eval("__laidIds()") == "raid",

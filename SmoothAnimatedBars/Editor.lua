@@ -64,6 +64,8 @@ end
 -- same: what following is called on the frame's bars ("same" in its colour setting), and whose it follows; mobs: the
 -- Core function saying when Class Color on Mobs matters there; rows: on/off settings with what they do; sliders: number
 -- settings, { key, label, desc, min, max }.
+-- The cast bars' on/off settings (FRAMES.cast).
+local CAST_KEYS = { "castBar", "targetCastBar", "focusCastBar" }
 local FRAMES = {
     player = { label = "Player", desc = "Liquid in your own health and power bars.",
                bars = TwoBars("player", "player", "healthColor", "powerColor"), sliders = HeightSliders("player") },
@@ -99,6 +101,33 @@ local FRAMES = {
     prd = { label = "Personal Resource", desc = "The extra bars the game shows with its Personal Resource Display "
                 .. "option on, placed with Edit Mode, with a druid's mana under them in a form.",
             same = "Same as Yours", whose = "your", bars = TwoBars("prd", "prd", "prdHealthColor", "prdPowerColor") },
+    -- The cast bars (CastBar.lua): yours, your target's and your focus's, each on or off (rows, first: rowsFirst), all
+    -- three in a colour for each cast type (cards with no check of their own: noCheck; on while any cast bar is, anyOf).
+    -- The Casts card carries every cast bar's effects; the others (shared) only their colour.
+    cast = { label = "Cast Bar", desc = "Liquid in your cast bar and your target's and focus's, with a colour for each "
+                 .. "kind of cast. Game Colour is the game's own: gold, green for a channel, red once interrupted, and "
+                 .. "Artisan for your crafting.",
+             rowsFirst = true,
+             rows = {
+                 { key = "castBar", label = "Your Cast Bar", desc = "The bar for your own casts." },
+                 { key = "targetCastBar", label = "Your Target's Cast Bar", desc = "Under your target's frame." },
+                 { key = "focusCastBar", label = "Your Focus's Cast Bar", desc = "Under your focus's frame." },
+             },
+             bars = {
+                 -- colourLabel, colourTitle: as the Edit Mode dialog names them (EditModePanel.lua).
+                 { on = "castBar", color = "castColor", frame = "cast", kind = "cast", label = "Casts", noCheck = true,
+                   anyOf = CAST_KEYS, colourLabel = "Casts", colourTitle = "Cast Colour" },
+                 { on = "castBar", color = "castChannelColor", frame = "cast", kind = "channel", label = "Channels",
+                   noCheck = true, shared = true, anyOf = CAST_KEYS, colourLabel = "Channels",
+                   colourTitle = "Channel Colour" },
+                 -- Only your own bar shows crafting: the game's target and focus bars leave it out.
+                 { on = "castBar", color = "castCraftColor", frame = "cast", kind = "craft", label = "Crafting",
+                   noCheck = true, shared = true, anyOf = CAST_KEYS, colourLabel = "Crafting",
+                   colourTitle = "Crafting Colour" },
+                 { on = "castBar", color = "castInterruptedColor", frame = "cast", kind = "interrupted",
+                   label = "Interrupted", noCheck = true, shared = true, anyOf = CAST_KEYS,
+                   colourLabel = "Interrupted", colourTitle = "Interrupted Colour" },
+             } },
     plates = { label = "Nameplates", desc = "Liquid in nameplates' health bars: the first 15 enemies in a crowd, and up "
                    .. "to 10 friends. Friendly nameplates in dungeons are locked to addons.",
                mobs = "PlatesUseClass",
@@ -296,6 +325,8 @@ local THEME_GROUPS = {
     { "Colours", { "arcane", "fel", "holy", "blood", "ember", "tidal", "plague", "midnight", "sunset" } },
     { "Outland", { "zangarmarsh", "netherstorm", "hellfire", "nagrand" } },
     { "Elements", { "fire", "frost", "honey", "lava", "cosmic", "nature", "void", "shadow" } },
+    -- The game's cast bar looks (the cast bar's Game Colour, CastBar.THEMES), for any bar.
+    { "Casting", { "spellfire", "emerald", "crimson", "artisan" } },
 }
 local MOBS = { { "reaction", "Reaction" }, { "game", "Game Colour" }, { "class", "Mob's Class" }, { "own", "Your Class" } }
 local SCENE_LABELS = { fight = "Fight", damage = "Damage", heal = "Healing", power = "Power" }
@@ -337,6 +368,9 @@ end
 local function FrameOn(f)
     for _, bar in ipairs(f.bars) do
         if Get(bar.on) then return true end
+        for _, key in ipairs(bar.anyOf or {}) do -- the cast bars': any of them on
+            if Get(key) then return true end
+        end
     end
     return false
 end
@@ -355,6 +389,8 @@ end
 -- The two ends of a choice's fill: the game's own colour for the bar, or the theme's fill as it shows on your frame.
 -- bar: what is painted for; a marker's colour (bar.effect) has "default", its own look (bar.effect.own()).
 local function Ends(choice, frame, kind, bar)
+    -- The cast bar's Game Colour is the game's for that cast type (CastBar.THEMES).
+    if choice == "game" and frame == "cast" then choice = ns.CastBar.THEMES[kind] or ns.CastBar.THEMES.cast end
     if choice == "default" and bar and bar.effect then
         local own = bar.effect.own()
         return own.fillA, own.fillB
@@ -406,6 +442,7 @@ local MEDIA = "Interface\\AddOns\\SmoothAnimatedBars\\Media\\"
 local FAINT = { Mote = true, Glow = true, Wisp = true }
 
 local function TileTheme(choice, frame, kind, bar)
+    if choice == "game" and frame == "cast" then choice = ns.CastBar.THEMES[kind] or ns.CastBar.THEMES.cast end
     local a, b = Ends(choice, frame, kind, bar)
     local theme
     if choice == "default" and bar and bar.effect then
@@ -529,8 +566,15 @@ function Editor.ChoiceName(choice, id, i)
 end
 
 local function BarOn(bar)
+    if bar.anyOf then -- on while any of these is (the cast bars' colours, shared by all three)
+        for _, key in ipairs(bar.anyOf) do
+            if Get(key) then return true end
+        end
+        return false
+    end
     return Get(bar.on) and true or false
 end
+Editor.BarOn = BarOn
 
 -- What a card's bar shows now ("same" followed through, and what is tried).
 local function BarChoice(bar)
@@ -895,7 +939,7 @@ end
 -- A bar's card: its on/off box, its name, what it shows, its colour; opening its drawer under it.
 local function Card(page, bar, f)
     local c = Pane(page, 0.35)
-    local left = 38
+    local left = bar.noCheck and 10 or 38 -- no check to leave room for (noCheck, below)
     c.check = Check(c, nil, function() Set(bar.on, not Get(bar.on)) end)
     c.check:SetPoint("TOPLEFT", 8, -10)
     c.header = CreateFrame("Button", nil, c)
@@ -930,7 +974,11 @@ local function Card(page, bar, f)
     rule:SetHeight(1)
     c.tabs = {}
     c.paneTop = 32
-    for i, name in ipairs({ "colour", "effects" }) do
+    -- A card whose on/off is elsewhere (the cast bars', rows above): no check. One sharing another's effects (the cast
+    -- bar's channels and interrupts): only its colour.
+    if bar.noCheck then c.check:Hide() end
+    if bar.shared then c.paneTop = 6 end
+    for i, name in ipairs(bar.shared and {} or { "colour", "effects" }) do
         local t = Chip(c.drawer, 72, 20, name == "colour" and "Colour" or "Effects", function()
             page.pane = name
             Refresh()
@@ -1852,6 +1900,22 @@ local function BuildPage(id)
         RefreshThemes(page.themes)
         page.items[#page.items + 1] = page.themes
     end
+    page.places = {}
+    -- Its on/off rows: after its cards and markers, or before them (rowsFirst: the cast bars', whose cards are their
+    -- colours).
+    local function AddRows()
+        for _, row in ipairs(f.rows or {}) do
+            local r = OptionRow(page, row)
+            page.rows[row.key] = r
+            page.items[#page.items + 1] = r
+            if row.place then
+                local p = Editor.PlaceRow(page, row.place)
+                page.places[#page.places + 1] = p
+                page.items[#page.items + 1] = p
+            end
+        end
+    end
+    if f.rowsFirst then AddRows() end
     for i, bar in ipairs(f.bars or {}) do
         page.cards[i] = Card(page, bar, f)
         page.items[#page.items + 1] = page.cards[i]
@@ -1878,17 +1942,7 @@ local function BuildPage(id)
     for _, m in ipairs(page.markers) do
         if not page.openMarker and m.Active() then page.openMarker = m.marker end
     end
-    page.places = {}
-    for _, row in ipairs(f.rows or {}) do
-        local r = OptionRow(page, row)
-        page.rows[row.key] = r
-        page.items[#page.items + 1] = r
-        if row.place then
-            local p = Editor.PlaceRow(page, row.place)
-            page.places[#page.places + 1] = p
-            page.items[#page.items + 1] = p
-        end
-    end
+    if not f.rowsFirst then AddRows() end
     for _, spec in ipairs(f.choices or {}) do
         local r = ChoiceRow(page, spec)
         page.choices[spec.key] = r
@@ -1914,7 +1968,8 @@ end
 -- Each example: how to build it (Preview.lua), where it goes on the screen (from its top-left), and at what scale. Laid
 -- out on one grid, measured on a screenshot of the editor and agreed on a mockup (canvas board F): a 20 px margin; the
 -- player, target and focus along the top, the focus flush right; under them the pet (left edges with the player's),
--- the target of target (right edges with the focus's) and between them the Personal Resource Display; then the party
+-- the target of target (right edges with the focus's) and between them the cast bar and the Personal Resource Display,
+-- evenly spaced; then the party
 -- down the left, and beside it the nameplates on the party's top line with the raid frames under them.
 local EXAMPLES = {
     -- 490 wide rather than 480, so the outlines round the player and the target are 20 px apart, as on the mockup.
@@ -1923,15 +1978,21 @@ local EXAMPLES = {
     -- The pet and the target of target in their own art (120 x 49), the target of target's right edge with the focus's.
     pet = { make = function(p) return ns.Preview.CreateSingle(p, "pet") end, x = 21, y = 169 },
     tot = { make = function(p) return ns.Preview.CreateSingle(p, "tot") end, x = 683, y = 169 },
-    prd = { make = function(p) return ns.Preview.CreatePRD(p) end, x = 357, y = 186 },
+    -- The pet's right edge (145) to the target of target's left (679), with the cast bar between: the cast bar and the
+    -- Personal Resource Display spaced evenly across it, about 45 apart (asked for: the cast bar looked cramped, seen in
+    -- game).
+    prd = { make = function(p) return ns.Preview.CreatePRD(p) end, x = 424, y = 186 },
     party = { make = function(p) return ns.Preview.CreateParty(p, "party", true) end, x = 21, y = 270 },
     plates = { make = function(p) return ns.Preview.CreatePlates(p) end, x = 242, y = 270 },
     raid = { make = function(p) return ns.Preview.CreateRaid(p) end, x = 233, y = 406 },
+    -- The cast bar (208 x 23 with its text box) in the gap between the pet and the Personal Resource Display, about where
+    -- Cast Bar Underneath puts it under the frames, a little smaller to clear both.
+    cast = { make = function(p) return ns.Preview.CreateCast(p) end, x = 186, y = 194, scale = 0.9 },
 }
 -- Which example a frame is edited on, and each example's frames' place on the screen.
 local EXAMPLE_OF = { player = "frames", target = "frames", focus = "focus", pet = "pet", tot = "tot", party = "party",
-                     plates = "plates", prd = "prd", raid = "raid" }
-local SCREEN = { "player", "target", "tot", "pet", "focus", "party", "plates", "prd", "raid" }
+                     plates = "plates", prd = "prd", raid = "raid", cast = "cast" }
+local SCREEN = { "player", "target", "tot", "pet", "focus", "party", "plates", "prd", "raid", "cast" }
 
 local function Example(key)
     local e = ui.examples[key]
@@ -2122,7 +2183,7 @@ function Layout()
                 item.drawer:SetShown(open and true or false)
                 height = 44
                 if open then
-                    local pane = page.pane == "effects" and item.effects or item.colour
+                    local pane = (page.pane == "effects" and not item.bar.shared) and item.effects or item.colour
                     item.colour:SetShown(pane == item.colour)
                     item.effects:SetShown(pane == item.effects)
                     height = 44 + item.paneTop + pane.height + 4
@@ -2145,7 +2206,8 @@ end
 
 -- What a bar's card says it shows: its colour and its effects.
 local function Summary(bar, f)
-    if not Get(bar.on) then return "Off: the game's own bar" end
+    if not BarOn(bar) then return "Off: the game's own bar" end
+    if bar.shared then return ChoiceName(Get(bar.color), bar, f) end -- its effects are the first card's
     local own = ns.Core.db.effects and ns.Core.db.effects[bar.on]
     local fx = "global effects"
     if own then
@@ -2187,6 +2249,10 @@ function RefreshColour(p, bar, f)
 end
 
 local function RefreshCards(page, f)
+    -- The cast bar's example plays the open card's kind of cast, so a colour tried shows on it at once; all in turn with
+    -- none open.
+    local castEx = f == FRAMES.cast and ui.examples.cast
+    if castEx then castEx:Follow(page.open and BarOn(page.open) and page.open.kind or nil) end
     for _, c in ipairs(page.cards) do
         local bar = c.bar
         local on = BarOn(bar)
@@ -2528,7 +2594,7 @@ end
 
 function Editor.Sections()
     local ids = {}
-    for _, id in ipairs({ "player", "target", "focus", "pet", "tot", "party", "raid", "prd", "plates" }) do
+    for _, id in ipairs({ "player", "target", "focus", "pet", "tot", "party", "raid", "prd", "plates", "cast" }) do
         ids[#ids + 1] = id
     end
     for _, t in ipairs(TABS) do

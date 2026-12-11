@@ -42,6 +42,7 @@ local SYSTEMS = {
     { index = "Party", global = "PartyFrame", id = "party", raidStyle = "raid" },
     { index = "Raid", global = "CompactRaidFrameContainer", id = "raid" },
     { system = "PersonalResourceDisplay", global = "PersonalResourceDisplayFrame", id = "prd" },
+    { system = "CastBar", global = "PlayerCastingBarFrame", id = "cast" },
 }
 
 -- Our state, never fields on the panels (above). panels[id]: { frame, checks, rows, sliders, swatches }.
@@ -245,7 +246,7 @@ function EditMode.Refresh()
         local shows = saved == "same" and ns.Core.SameChoice(w.bar.frame, w.bar.kind) or saved
         ns.Editor.PaintTile(w.box, shows or "game", w.bar.frame, w.bar.kind)
         w.text:SetText(ns.Editor.ChoiceName(saved, w.id, w.i))
-        w.box:SetAlpha(Get(w.bar.on) and 1 or 0.3) -- as the editor's cards' swatches
+        w.box:SetAlpha(ns.Editor.BarOn(w.bar) and 1 or 0.3) -- as the editor's cards' swatches
         local open = FlyoutOpen() and fly.open == w.pane
         for _, t in ipairs(w.edges) do
             if open then t:SetColorTexture(1, 0.82, 0, 1) else t:SetColorTexture(0, 0, 0, 1) end
@@ -300,8 +301,8 @@ end
 -- flyout's title, on a frame drawn with another (the target's or the focus's targets of target).
 local function Swatch(P, id, i, bar, prefix, y)
     local w = { id = id, i = i, bar = bar, pane = id .. ":" .. i,
-                title = (prefix and prefix .. " " or "") .. bar.label .. " Colour" }
-    local fs = Font(P.frame, "GameFontHighlightMedium", bar.label .. " Colour")
+                title = (prefix and prefix .. " " or "") .. (bar.colourTitle or (bar.label .. " Colour")) }
+    local fs = Font(P.frame, "GameFontHighlightMedium", bar.colourLabel or (bar.label .. " Colour"))
     fs:SetSize(LABEL_W, ROW)
     fs:SetJustifyV("MIDDLE")
     fs:SetPoint("TOPLEFT", 0, y)
@@ -344,10 +345,15 @@ local function Section(P, id, y, full, titled)
         head:SetPoint("TOPLEFT", 0, y - 6)
         y = y - 20
     end
-    for i, bar in ipairs(f.bars) do
+    -- A check for each bar's own on/off: none for bars whose on/off is a row (the cast bars', in its rows below).
+    local checks = {}
+    for _, bar in ipairs(f.bars) do
+        if not (bar.shared or bar.noCheck) then checks[#checks + 1] = bar end
+    end
+    for i, bar in ipairs(checks) do
         local col = (i - 1) % 2
-        P.checks[bar.on] = Check(P, bar.on, bar.label .. " Liquid", col * W / 2, y)
-        if col == 1 or i == #f.bars then y = y - (ROW + 2) end
+        P.checks[bar.on] = Check(P, bar.on, bar.checkLabel or (bar.label .. " Liquid"), col * W / 2, y)
+        if col == 1 or i == #checks then y = y - (ROW + 2) end
     end
     for i, bar in ipairs(f.bars) do
         Swatch(P, id, i, bar, titled and f.label, y)

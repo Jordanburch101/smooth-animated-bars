@@ -20,6 +20,10 @@
 -- party uses, each in a cell the frame's size (120 x 53), on a grid of its own drawn large, for capture_art.py --party.
 --
 -- /sab capture raid does the same for the raid-style frame's atlases (RAID_CELLS below), for capture_art.py --raid.
+--
+-- /sab capture cast does the same for the player's cast bar (Mainline/CastingBarFrame.xml, CAST_CELLS below): its text
+-- box, background, border and spark at the 208 x 11 bar's sizes, and the game's own fills (a cast, a channel, an
+-- interrupt, a finished cast) to match the cast bar's themes against, for capture_art.py --cast.
 
 local _, ns = ...
 
@@ -92,6 +96,23 @@ local RAID_CELLS = {
 }
 Capture.RAID_CELLS = RAID_CELLS
 
+-- The cast bar's grid: each piece at its size round the 208 x 11 bar (the background 1 out each way, the border 2, the
+-- text box the bar's width and 12 below it).
+local CAST_GRID_W, CAST_GRID_H = 480, 170
+local CAST_MARKS = { 8, 468 }
+local CAST_CELLS = {
+    { "cast-textbox", 20, 40, 208, 23, atlas = "ui-castingbar-textbox" },
+    { "cast-bg", 250, 40, 210, 13, atlas = "ui-castingbar-background" },
+    { "cast-border", 20, 80, 212, 15, atlas = "ui-castingbar-frame" },
+    { "cast-spark", 250, 78, 8, 20, atlas = "ui-castingbar-pip" },
+    { "cast-fill", 20, 110, 208, 11, atlas = "ui-castingbar-filling-standard" },
+    { "cast-fill-channel", 250, 110, 208, 11, atlas = "ui-castingbar-filling-channel" },
+    { "cast-fill-interrupted", 20, 135, 208, 11, atlas = "ui-castingbar-interrupted" },
+    { "cast-fill-full", 250, 135, 208, 11, atlas = "ui-castingbar-full-standard" },
+    { "cast-fill-craft", 20, 155, 208, 11, atlas = "ui-castingbar-filling-applyingcrafting" },
+}
+Capture.CAST_CELLS = CAST_CELLS
+
 -- One piece of the party frame in its cell, placed as on the preview's member frames.
 local function PartyPiece(cell, piece)
     local P = ns.Preview
@@ -143,7 +164,8 @@ local function Piece(cell, which, piece)
 end
 
 local GRID_NAMES = { frames = "SmoothAnimatedBarsCapture", plates = "SmoothAnimatedBarsCapturePlates",
-                     party = "SmoothAnimatedBarsCaptureParty", raid = "SmoothAnimatedBarsCaptureRaid" }
+                     party = "SmoothAnimatedBarsCaptureParty", raid = "SmoothAnimatedBarsCaptureRaid",
+                     cast = "SmoothAnimatedBarsCaptureCast" }
 
 -- A colour the game keeps in a global (a ColorMixin), as r, g, b; nil when it has none.
 local function GlobalColor(name)
@@ -152,9 +174,11 @@ local function GlobalColor(name)
 end
 
 local function Build(which)
-    local plates, party, raid = which == "plates", which == "party", which == "raid"
-    local gridW = plates and PLATE_GRID_W or party and PARTY_GRID_W or raid and RAID_GRID_W or GRID_W
-    local gridH = plates and PLATE_GRID_H or party and PARTY_GRID_H or raid and RAID_GRID_H or GRID_H
+    local plates, party, raid, cast = which == "plates", which == "party", which == "raid", which == "cast"
+    local gridW = plates and PLATE_GRID_W or party and PARTY_GRID_W or raid and RAID_GRID_W or cast and CAST_GRID_W
+        or GRID_W
+    local gridH = plates and PLATE_GRID_H or party and PARTY_GRID_H or raid and RAID_GRID_H or cast and CAST_GRID_H
+        or GRID_H
     grid = CreateFrame("Frame", GRID_NAMES[which], UIParent)
     grid:SetFrameStrata("FULLSCREEN_DIALOG")
     grid:EnableMouse(true)
@@ -165,7 +189,8 @@ local function Build(which)
     bg = grid:CreateTexture(nil, "BACKGROUND", nil, -8)
     bg:SetAllPoints()
     grids[which] = { grid = grid, bg = bg }
-    for _, x in ipairs(plates and PLATE_MARKS or party and PARTY_MARKS or raid and RAID_MARKS or MARKS) do
+    for _, x in ipairs(plates and PLATE_MARKS or party and PARTY_MARKS or raid and RAID_MARKS or cast and CAST_MARKS
+                       or MARKS) do
         local mark = grid:CreateTexture(nil, "OVERLAY", nil, 7)
         mark:SetColorTexture(1, 0, 0, 1)
         mark:SetSize(6, 6)
@@ -178,8 +203,8 @@ local function Build(which)
             cell:SetPoint("TOPLEFT", 20 + (i - 1) % 4 * PARTY_STEP_X, -(40 + math.floor((i - 1) / 4) * PARTY_STEP_Y))
             PartyPiece(cell, c[2])
         end
-    elseif plates or raid then
-        for _, c in ipairs(plates and PLATE_CELLS or RAID_CELLS) do
+    elseif plates or raid or cast then
+        for _, c in ipairs(plates and PLATE_CELLS or raid and RAID_CELLS or CAST_CELLS) do
             local t = grid:CreateTexture(nil, "ARTWORK")
             if c.atlas then
                 if not t:SetAtlas(c.atlas) then t:Hide() end
@@ -289,6 +314,7 @@ function Capture.Finish(problem)
         party = "party frame art: two screenshots, on black and on white. Run tools/capture_art.py --party to cut it "
             .. "out.",
         raid = "raid frame art: two screenshots, on black and on white. Run tools/capture_art.py --raid to cut it out.",
+        cast = "cast bar art: two screenshots, on black and on white. Run tools/capture_art.py --cast to cut it out.",
     }
     ns.Core.Print(problem or ("Captured the " .. (done[what] or done.frames)))
 end

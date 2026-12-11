@@ -2,7 +2,7 @@
 
 Usage: python gallery.py <addon dir> [out dir] [scenario ...]
 Default out dir: branding/gallery. Writes each scenario as an animated WebP (hero is the warrior, then
-mage, rogue, then warlock and rend, whose targets carry the DoT marker, priest, with the heal marker, druid, with both, eating, a meal up to its buff, mana, the build-up to mana regenerating, and fury, a warrior's rage building to full and spent), frames.png (a still of the warrior), themes.png (the player frame in a few themes) plates.webp (four nameplates, from the plate art capture_art.py --plates cut out) and prd.webp (a warrior's Personal Resource Display through a fight and a bandage, on the same plate art) and party.webp (four party members through a fight, from the party art capture_art.py --party cut out) and raid.webp (ten raid members through a pull, from the raid art capture_art.py --raid cut out) and tall.webp (a mage's player frame with its bars made taller and shorter, settling in the middle, the art cut as the addon cuts it for its taller frames).
+mage, rogue, then warlock and rend, whose targets carry the DoT marker, priest, with the heal marker, druid, with both, eating, a meal up to its buff, mana, the build-up to mana regenerating, and fury, a warrior's rage building to full and spent), frames.png (a still of the warrior), themes.png (the player frame in a few themes) plates.webp (four nameplates, from the plate art capture_art.py --plates cut out) and prd.webp (a warrior's Personal Resource Display through a fight and a bandage, on the same plate art) and party.webp (four party members through a fight, from the party art capture_art.py --party cut out) and raid.webp (ten raid members through a pull, from the raid art capture_art.py --raid cut out) and cast.webp (the player's cast bar through a cast, a channel and an interrupt, on the cast bar art capture_art.py --cast cut out, with cast_compare.png beside the game's own fills) and tall.webp (a mage's player frame with its bars made taller and shorter, settling in the middle, the art cut as the addon cuts it for its taller frames).
 A full run takes about a quarter of an hour.
 
 The frame art comes from branding/art, which tools/capture_art.py cuts out of the screenshots /sab
@@ -1240,6 +1240,222 @@ def prd():
     print(f"wrote prd.webp ({os.path.getsize(webp) // 1024} KB)")
 
 
+# ---------------------------------------------------------------------------- the cast bar
+
+# The player's cast bar (Mainline/CastingBarFrame.xml): 208 x 11, its art round it as /sab capture cast captured it
+# (capture_art.py --cast): the text box from the bar's top to 12 below it, the background 1 out each way, the border 2,
+# the spark 8 x 20 on the fill's edge, the spell's name centred 18 below the bar's top (its 16-high text, 10 down).
+CAST_W, CAST_H = 208, 11
+CAST_PIECES = {"cast-textbox": (0, 0, 208, 23), "cast-bg": (-1, -1, 210, 13), "cast-border": (-2, -2, 212, 15)}
+CAST_TEXT_Y = 18
+# { start, kind (the mock's __cast: "craft" a trade skill), spell, how long it fills, how it ends }: a Fireball
+# landing, an Arcane Missiles channel run out, a Runecloth Bandage made, a Frostbolt cut short. After each the game
+# holds the bar a moment and fades it (FadeOutAnim).
+CAST_SCRIPT = [(0.2, "cast", "Fireball", 2.0, "done"), (3.3, "channel", "Arcane Missiles", 2.6, "channel done"),
+               (6.8, "craft", "Runecloth Bandage", 2.6, "done"), (10.3, "cast", "Frostbolt", 2.2, "interrupted")]
+CAST_CUT = 0.55     # how far the Frostbolt gets
+CAST_HOLD, CAST_FADE = 0.3, 0.5
+CAST_LOOP = 13.6
+# The still (casts.png): each look caught mid-cast, { kind, spell, label, how far along }.
+CAST_LOOKS = [("cast", "Fireball", "Cast", 0.8), ("channel", "Arcane Missiles", "Channel", 0.55),
+              ("craft", "Runecloth Bandage", "Crafting", 0.8), ("interrupted", "Interrupted", "Interrupted", 1.0)]
+
+
+def cast_mote(r):
+    """A cast bar liquid's motes and particles: OVERLAY 4 moved into the bar's BORDER layer, 1 down (Bars.lua,
+    Bars.raid.LAYERS), so they sort under the game's border; in game they fly free of the bar's mask."""
+    return r.layer == "BORDER" and r.sub == 3
+
+
+def cast_session():
+    """The addon in the mock with only the cast bar's liquid on; its liquid frame becomes __castMover."""
+    after = """
+        local cb = PlayerCastingBarFrame
+        for _, clip in ipairs(__frames) do
+            if clip.parent == cb and not clip.SetValue then
+                for _, f in ipairs(__frames) do
+                    if f.parent == clip then __castMover = f end
+                end
+            end
+        end
+        __castMover.w, __castMover.h = cb.w, cb.h -- the client sizes it from its anchors
+        -- The mock gives masks no size, so the renderer would blank what they cut; the bar's own edges cut it here.
+        local unmasked = 0
+        function __unmask()
+            for i = unmasked + 1, #__regions do __regions[i].masks = nil end
+            unmasked = #__regions
+        end
+        __unmask()
+    """
+    off = {k: "false" for k in ("playerHealth", "playerPower", "targetHealth", "targetPower", "targetCastBar",
+                                "focusCastBar")}
+    return render.Session(ADDON, settings=off, before_login="SmoothAnimatedBarsDB.setupDone = true",
+                          after_login=after)
+
+
+def cast_art():
+    """The captured cast bar pieces, at K px per unit, keyed by name."""
+    path = os.path.join(ART, "cast.json")
+    if not os.path.exists(path):
+        raise SystemExit("No cast bar art: run /sab capture cast in game, then tools/capture_art.py --cast.")
+    out = {}
+    for name in ("cast-textbox", "cast-bg", "cast-border", "cast-spark", "cast-fill", "cast-fill-channel",
+                 "cast-fill-interrupted", "cast-fill-full"):
+        im = Image.open(os.path.join(ART, name + ".png")).convert("RGBA")
+        w, h = json.load(open(path, encoding="utf-8"))["cells"][name]
+        out[name] = resize_rgba(im, (round(w * K), round(h * K)))
+    return out
+
+
+def draw_cast(session, img, art, bx, by, frac, spark, label, alpha):
+    """The cast bar onto img (RGB) with the bar's top-left at (bx, by) in units: the text box and background, the
+    liquid cut to the bar with its motes free over them, then the border, the spark on the fill's edge and the spell's
+    name over it, as the game layers them; faded to alpha over what was there."""
+    under = img.copy()
+    canvas = img.convert("RGBA")
+    for name in ("cast-textbox", "cast-bg"):
+        x, y, _, _ = CAST_PIECES[name]
+        canvas.alpha_composite(art[name], (round((bx + x) * K), round((by + y) * K)))
+    base = canvas.convert("RGB")
+    box = (round(bx * K), round(by * K), round((bx + CAST_W) * K), round((by + CAST_H) * K))
+    session.frame = "__castMover"
+    right = (bx + frac * CAST_W - CAST_W) * K
+    if frac > 0:
+        full = session.render(base, right, by * K, K, only=lambda r: not cast_mote(r))
+        cut = min(box[2], round((bx + frac * CAST_W + 4) * K))  # its front's waves a little past the edge
+        if cut > box[0]:
+            base.paste(full.crop((box[0], box[1], cut, box[3])), (box[0], box[1]))
+    motes = session.render(base, right, by * K, K, only=cast_mote)
+    room = (box[0], round((by - SPILL) * K), round((bx + CAST_W + SPILL) * K), round((by + CAST_H + SPILL) * K))
+    base.paste(motes.crop(room), room[:2])
+    canvas = base.convert("RGBA")
+    x, y, _, _ = CAST_PIECES["cast-border"]
+    canvas.alpha_composite(art["cast-border"], (round((bx + x) * K), round((by + y) * K)))
+    if spark:
+        sp = art["cast-spark"]
+        canvas.alpha_composite(sp, (round((bx + frac * CAST_W) * K - sp.width / 2),
+                                    round((by + CAST_H / 2) * K - sp.height / 2)))
+    out = canvas.convert("RGB")
+    text(ImageDraw.Draw(out), (bx + CAST_W / 2) * K, (by + CAST_TEXT_Y) * K, label, 10, (255, 255, 255), False)
+    img.paste(Image.blend(under, out, alpha))
+
+
+def cast_looks(session, art, w, pad):
+    """casts.png: each look the cast bar takes (CAST_LOOKS) caught mid-cast on the game's cast bar art, named above it,
+    stacked: for the README and the store page."""
+    title_h, pitch = 9, 23 + 9 + 8  # a name above, the bar with its text box, a gap
+    sheet = backdrop(w, round((len(CAST_LOOKS) * pitch - 8 + 2 * pad - 10) * K))
+    lua = session.lua
+    for i, (kind, spell, label, frac) in enumerate(CAST_LOOKS):
+        y = pad - 5 + i * pitch + title_h
+        # Played up to its moment as the game fills it, so the liquid has flowed and its particles built up.
+        dur = 2.0
+        guid = lua.eval(f"__cast('{'cast' if kind == 'interrupted' else kind}', {dur})")
+        steps = round(frac * dur * FPS) if kind != "interrupted" else round(CAST_CUT * dur * FPS)
+        for s in range(steps + 1):
+            f = s / FPS / dur
+            v = dur * (1 - f) if kind == "channel" else dur * f
+            lua.execute(f"PlayerCastingBarFrame.fadeIn = nil; PlayerCastingBarFrame:SetValue({v})")
+            session.run_until(session.t + 1 / FPS)
+        if kind == "interrupted":
+            lua.execute(f"__castEnd('interrupted', '{guid}')")
+            session.run_until(session.t + CAST_HOLD)
+            lua.execute("PlayerCastingBarFrame.fadeIn = nil; PlayerCastingBarFrame:SetValue(PlayerCastingBarFrame.max)")
+            session.run_until(session.t + 0.3)
+        lua.execute("PlayerCastingBarFrame.fadeIn = nil; PlayerCastingBarFrame:Show(); __unmask()")
+        text(ImageDraw.Draw(sheet), (pad + CAST_W / 2) * K, (y - title_h + 3) * K, label.upper(), 7,
+             (230, 200, 120), True)
+        draw_cast(session, sheet, art, pad, y, frac, kind != "interrupted", spell, 1.0)
+        lua.execute(f"__castEnd('{'channel done' if kind == 'channel' else 'done'}', '{guid}')"
+                    if kind != "interrupted" else "")
+        session.run_until(session.t + 3.0)  # faded, the look back to a cast's (CastBar.REDO_AFTER)
+    sheet.save(os.path.join(OUT, "casts.png"))
+    print("wrote casts.png")
+
+
+def cast():
+    """The player's cast bar through a Fireball landing, an Arcane Missiles channel, a Runecloth Bandage made and a
+    Frostbolt cut short, on the game's own cast bar art: cast.webp. casts.png: each look still (cast_looks). And
+    cast_compare.png: the game's own fill for each kind of cast over the liquid's Game Colour for it, to match the
+    themes (Spellfire, Emerald, Crimson) against."""
+    art = cast_art()
+    session = cast_session()
+    pad = 24
+    w, h = round((CAST_W + 2 * pad) * K), round((23 + 2 * pad) * K)
+    back = backdrop(w, h)
+    frames, t, dt = [], 0.0, 1 / FPS
+    guid, current = None, None
+    while t < CAST_LOOP - 1e-9:
+        row = [r for r in CAST_SCRIPT if r[0] <= t]
+        row = row[-1] if row else None
+        if row is not current and row is not None:
+            current = row
+            kind, spell, dur, how = row[1:]
+            guid = session.lua.eval(f"__cast('{kind}', {dur})")
+            ended = False
+        session.run_until(t)
+        session.lua.execute("__unmask()")
+        img = back.copy()
+        if current is not None:
+            start, kind, spell, dur, how = current
+            into = t - start
+            stop = dur * CAST_CUT if how == "interrupted" else dur
+            if into >= stop and not ended:
+                ended = True
+                session.lua.execute(f"__castEnd('{how}', '{guid}')")
+            if kind == "channel":
+                frac = max(0.0, 1 - into / dur)
+            elif how == "interrupted":
+                frac = min(into, stop) / dur
+                if into >= stop + CAST_HOLD:
+                    frac = 1.0  # the game fills it, red, once its spark has played
+            else:
+                frac = min(1.0, into / dur)
+            # The game's bar shows what the mock's says, its liquid fed from it: kept in step with the script here.
+            # The mock's bar would hide itself after its own short fade; this scene fades it as drawn, so it stays up.
+            session.lua.execute(f"PlayerCastingBarFrame.fadeIn = nil; PlayerCastingBarFrame:SetValue({frac * dur})"
+                                "; PlayerCastingBarFrame:Show()")
+            after = into - stop
+            alpha = 1.0 if after < CAST_HOLD else max(0.0, 1 - (after - CAST_HOLD) / CAST_FADE)
+            label = "Interrupted" if how == "interrupted" and after >= 0 else spell
+            if alpha > 0:
+                draw_cast(session, img, art, pad, pad, frac, after < 0, label, alpha)
+        frames.append(img)
+        t += dt
+    os.makedirs(OUT, exist_ok=True)
+    webp = os.path.join(OUT, "cast.webp")
+    frames[0].save(webp, save_all=True, append_images=frames[1:], duration=round(1000 / FPS), loop=0,
+                   quality=92, method=6)
+    print(f"wrote cast.webp ({os.path.getsize(webp) // 1024} KB)")
+    session.run_until(session.t + 3.0)
+    cast_looks(session, art, w, pad)
+    # The comparison: each kind's game fill in its full bar (text box, background, border), then the liquid in its Game
+    # Colour in the same, each named in its own text box.
+    rows = [("cast-fill", "cast", "Cast"), ("cast-fill-channel", "channel", "Channel"),
+            ("cast-fill-interrupted", "interrupted", "Interrupted")]
+    pitch = 23 + 10  # a bar with its text box, and a gap
+    sheet = backdrop(w, round((len(rows) * (2 * pitch + 8) + 2 * pad) * K))
+    for i, (fill, kind, name) in enumerate(rows):
+        y = pad + i * (2 * pitch + 8)
+        c = sheet.convert("RGBA")
+        for piece in ("cast-textbox", "cast-bg"):
+            x0, y0, _, _ = CAST_PIECES[piece]
+            c.alpha_composite(art[piece], (round((pad + x0) * K), round((y + y0) * K)))
+        c.alpha_composite(art[fill], (round(pad * K), round(y * K)))
+        x0, y0, _, _ = CAST_PIECES["cast-border"]
+        c.alpha_composite(art["cast-border"], (round((pad + x0) * K), round((y + y0) * K)))
+        sheet = c.convert("RGB")
+        text(ImageDraw.Draw(sheet), (pad + CAST_W / 2) * K, (y + CAST_TEXT_Y) * K, name + ": the game's", 10,
+             (255, 255, 255), False)
+        session.lua.execute(f"__ns.CastBar.BY_UNIT.player.kind = '{kind}'; __ns.Bars.Recolor(PlayerCastingBarFrame)")
+        session.lua.execute("PlayerCastingBarFrame:SetValue(PlayerCastingBarFrame.max)")
+        session.run_until(session.t + 0.5)
+        session.lua.execute("__unmask()")
+        draw_cast(session, sheet, art, pad, y + pitch, 1.0, False, name + ": ours", 1.0)
+    sheet.save(os.path.join(OUT, "cast_compare.png"))
+    print("wrote cast_compare.png")
+
+
 # ---------------------------------------------------------------------------- the party
 
 # Forever's party member frames (Mainline PartyFrameTemplates.xml), stacked as the game stacks them, from the pieces
@@ -1600,3 +1816,5 @@ if __name__ == "__main__":
         party()
     if not ONLY or "raid" in ONLY:
         raid()
+    if not ONLY or "cast" in ONLY:
+        cast()

@@ -1,0 +1,37 @@
+{
+  "ppu": 7.023913043478261,
+  "cells": {
+    "cast-textbox": [
+      208,
+      23
+    ],
+    "cast-bg": [
+      210,
+      13
+    ],
+    "cast-border": [
+      212,
+      15
+    ],
+    "cast-spark": [
+      8,
+      20
+    ],
+    "cast-fill": [
+      208,
+      11
+    ],
+    "cast-fill-channel": [
+      208,
+      11
+    ],
+    "cast-fill-interrupted": [
+      208,
+      11
+    ],
+    "cast-fill-full": [
+      208,
+      11
+    ]
+  }
+}

@@ -14,6 +14,8 @@ Defaults: the Forever client's Screenshots folder, and branding/art.
                    portraits, each 120 x 53 grid units, written as party-*.png with party.json (their scale)
   --raid           the pair /sab capture raid takes: the raid-style frame's background, target highlight, power bar
                    background and a group's border, written as raid-*.png with raid.json (their scale)
+  --cast           the pair /sab capture cast takes: the player's cast bar's text box, background, border and spark,
+                   and the game's own fills, written as cast-*.png with cast.json (their scale)
 
 A pair is the grid on black and then on white. A pixel drawn with colour c and opacity a over black
 shows a*c, over white a*c + (1 - a), so a = 1 - (white - black) and c = black / a. Two red squares
@@ -60,6 +62,13 @@ PARTY_MARK_APART = 540
 RAID_CELLS = [("raid-bg", 20, 40, 98, 44), ("raid-selected", 130, 40, 98, 44), ("raid-power-bg", 240, 40, 96, 8),
               ("raid-group", 350, 40, 102, 225)]
 RAID_MARK_APART = 450
+
+# The cast bar grid (Capture.lua's CAST_CELLS): name, left, top, width, height in grid units; marks 460 apart.
+CAST_CELLS = [("cast-textbox", 20, 40, 208, 23), ("cast-bg", 250, 40, 210, 13), ("cast-border", 20, 80, 212, 15),
+              ("cast-spark", 250, 78, 8, 20), ("cast-fill", 20, 110, 208, 11), ("cast-fill-channel", 250, 110, 208, 11),
+              ("cast-fill-interrupted", 20, 135, 208, 11), ("cast-fill-full", 250, 135, 208, 11),
+              ("cast-fill-craft", 20, 155, 208, 11)]
+CAST_MARK_APART = 460
 SAVED = r"C:\Program Files (x86)\World of Warcraft\_forever_\WTF\Account\*\SavedVariables\SmoothAnimatedBars.lua"
 
 
@@ -93,6 +102,7 @@ def main():
     parser.add_argument("--plates", action="store_true", help="cut the nameplate capture (/sab capture plates)")
     parser.add_argument("--party", action="store_true", help="cut the party frame capture (/sab capture party)")
     parser.add_argument("--raid", action="store_true", help="cut the raid frame capture (/sab capture raid)")
+    parser.add_argument("--cast", action="store_true", help="cut the cast bar capture (/sab capture cast)")
     args = parser.parse_args()
 
     shots = sorted(glob.glob(os.path.join(args.shots, "*.tga")), key=os.path.getmtime)
@@ -106,9 +116,9 @@ def main():
     if black[2:6, 2:6].mean() > 0.1 or white[2:6, 2:6].mean() < 0.9:
         raise SystemExit(f"Expected the black shot then the white one:\n  {black_path}\n  {white_path}")
 
-    (x1, y1), (x2, _) = markers(black, 6 if args.plates or args.party or args.raid else 25)
+    (x1, y1), (x2, _) = markers(black, 6 if args.plates or args.party or args.raid or args.cast else 25)
     ppu = (x2 - x1) / (PLATE_MARK_APART if args.plates else PARTY_MARK_APART if args.party
-                       else RAID_MARK_APART if args.raid else MARK_APART)
+                       else RAID_MARK_APART if args.raid else CAST_MARK_APART if args.cast else MARK_APART)
     print(f"black {os.path.basename(black_path)}, white {os.path.basename(white_path)}: {ppu:.3f} px per unit")
 
     alpha = np.clip(1 - (white - black).mean(axis=2), 0, 1)
@@ -121,7 +131,9 @@ def main():
     if args.party:
         return cut_party(rgba, x1, y1, ppu, args.out)
     if args.raid:
-        return cut_raid(rgba, x1, y1, ppu, args.out)
+        return cut_cells(rgba, x1, y1, ppu, args.out, RAID_CELLS, "raid.json")
+    if args.cast:
+        return cut_cells(rgba, x1, y1, ppu, args.out, CAST_CELLS, "cast.json")
     w, h = round(CELL_W * ppu), round(CELL_H * ppu)
     wanted = ["player-portrait"] if args.portrait else CELLS
     for i, name in enumerate(CELLS):
@@ -199,8 +211,9 @@ def cut_party(rgba, x1, y1, ppu, out):
     print(f"wrote party.json ({ppu:.2f} px per unit) to {out}")
 
 
-def cut_raid(rgba, x1, y1, ppu, out):
-    for name, gx, gy, gw, gh in RAID_CELLS:
+def cut_cells(rgba, x1, y1, ppu, out, cells, json_name):
+    """Each cell of a grid of atlases (the raid's, the cast bar's) cut out at its size, and json_name with the scale."""
+    for name, gx, gy, gw, gh in cells:
         left = round(x1 + (gx - MARK_CENTRE[0]) * ppu)
         top = round(y1 + (gy - MARK_CENTRE[1]) * ppu)
         piece = rgba[top:top + round(gh * ppu), left:left + round(gw * ppu)]
@@ -208,9 +221,9 @@ def cut_raid(rgba, x1, y1, ppu, out):
             print(f"warning: {name} came out empty: the game may not have that atlas")
         Image.fromarray((piece * 255 + 0.5).astype(np.uint8), "RGBA").save(os.path.join(out, name + ".png"))
         print("wrote", name + ".png")
-    with open(os.path.join(out, "raid.json"), "w", encoding="utf-8") as f:
-        json.dump({"ppu": ppu, "cells": {n: [w, h] for n, _, _, w, h in RAID_CELLS}}, f, indent=2)
-    print(f"wrote raid.json ({ppu:.2f} px per unit) to {out}")
+    with open(os.path.join(out, json_name), "w", encoding="utf-8") as f:
+        json.dump({"ppu": ppu, "cells": {n: [w, h] for n, _, _, w, h in cells}}, f, indent=2)
+    print(f"wrote {json_name} ({ppu:.2f} px per unit) to {out}")
 
 
 if __name__ == "__main__":
