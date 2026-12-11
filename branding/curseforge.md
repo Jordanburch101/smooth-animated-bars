@@ -10,11 +10,11 @@ Your frames stay the game's own; only the fill changes, unless you make their ba
 
 ## Features
 
-*   **Liquid in every bar** of your frame, your target's, pet's, focus's and target of target's, and your party's.
+*   **Every bar** of your frame, your target's, pet's, focus's and target of target's, and your party's.
 *   **Raid frames (optional):** health and power for every raid member, and for your party in raid-style frames.
 *   **Nameplates (optional):** enemy and friendly nameplates, with your DoTs on every mob that has them.
 *   **The Personal Resource Display:** the game's extra health and power bars, with everything your own frame gets.
-*   **Cast bars:** yours, and your target's and focus's. Gold for a cast, green for a channel and red when interrupted, the game's own colours, and blue for your crafting, with a splash as a cast lands. Pick any theme for each.
+*   **Cast bars:** yours, and your target's and focus's. Gold for a cast, green for a channel and red when interrupted, the game's own colours, and blue for your crafting, with a splash as a cast lands. Pick any theme for each, and make your own cast bar taller.
 *   **Bar Height (optional):** make any frame's health and power bars taller, the frame drawn from the game's own art.
 *   **Every power type:** mana, rage, energy and focus, in the game's colours.
 *   **Follows the fight:** the liquid moves to wherever the game's bar is, and stirs with every hit, heal and tick.
@@ -93,6 +93,7 @@ Your cast bar, and your target's and focus's under their frames. On by default, 
 *   **Under the game's spark, border and spell name,** which stay on top.
 *   **Pick any theme for each kind of cast,** or give any bar the four made for it: Spellfire, Emerald, Artisan and Crimson.
 *   **Crafting shows on your own bar,** as in the game: its target and focus bars leave crafting out.
+*   **Cast Bar Height:** make your own cast bar taller, up to 30. It grows upward from the game's art, the spell's name staying below it; locked under your player frame, it stays the game's size.
 
 ![The cast bar's four looks, each mid-cast on the game's cast bar: gold for a cast, green for a channel, blue for crafting and red when interrupted](https://raw.githubusercontent.com/Jordanburch101/smooth-animated-bars/refs/heads/main/branding/gallery/casts.png)
 

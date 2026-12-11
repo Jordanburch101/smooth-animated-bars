@@ -1510,22 +1510,111 @@ local CAST_RUN = {
 }
 local CAST_ORDER = { "cast", "channel", "craft", "interrupted" }
 
+-- The cast bar's art on a bar of any height (Bar Height for the cast bar, castBarHeight: the editor's example and your
+-- taller cast bar, CastBar.lua): its background stretched, its border sliced so its top and bottom edges keep their size
+-- (CAST_CAP of its 15 high each, measured on the capture: branding/art/cast-border.png) and only the clear middle
+-- stretches, and the spark (the pip) as tall as the bar and the 4.5 it stands out above and below. The border's slices
+-- are the atlas's file by ID with coordinates (SetAtlas and then SetTexCoord draws nothing); without its file the whole
+-- atlas is stretched. Returns the pieces; Preview.CastArtHeight sizes the spark.
+Preview.CAST_CAP = 4 / 15
+function Preview.CastArt(bar)
+    local art = {}
+    art.bg = bar:CreateTexture(nil, "BACKGROUND", nil, 2)
+    if not Atlas(art.bg, "ui-castingbar-background") then art.bg:SetColorTexture(0, 0, 0, 0.6) end
+    art.bg:SetPoint("TOPLEFT", -1, 1)
+    art.bg:SetPoint("BOTTOMRIGHT", 1, -1)
+    local A = AtlasPlace("ui-castingbar-frame", 1, 1)
+    local cap = 15 * Preview.CAST_CAP
+    art.border = {}
+    if A and A.file then
+        local c = (A.b - A.t) * Preview.CAST_CAP
+        local cuts = { { A.t, A.t + c }, { A.t + c, A.b - c }, { A.b - c, A.b } }
+        for i = 1, 3 do
+            local t = bar:CreateTexture(nil, "ARTWORK", nil, 4)
+            t:SetTexture(A.file)
+            t:SetTexCoord(A.l, A.r, cuts[i][1], cuts[i][2])
+            art.border[i] = t
+        end
+        local top, mid, bottom = art.border[1], art.border[2], art.border[3]
+        top:SetPoint("TOPLEFT", bar, "TOPLEFT", -2, 2)
+        top:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 2, 2)
+        top:SetHeight(cap)
+        bottom:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", -2, -2)
+        bottom:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 2, -2)
+        bottom:SetHeight(cap)
+        mid:SetPoint("TOPLEFT", top, "BOTTOMLEFT")
+        mid:SetPoint("BOTTOMRIGHT", bottom, "TOPRIGHT")
+    else
+        local t = bar:CreateTexture(nil, "ARTWORK", nil, 4)
+        if not Atlas(t, "ui-castingbar-frame") then t:SetColorTexture(0, 0, 0, 0) end
+        t:SetPoint("TOPLEFT", -2, 2)
+        t:SetPoint("BOTTOMRIGHT", 2, -2)
+        art.border[1] = t
+    end
+    -- The spark: a frame of its own over the bar's art (one alpha for its three slices), its tapered ends kept at
+    -- their size and only its solid middle stretched (asked for: stretched whole, a taller bar's spark became a long
+    -- capsule, "the leading edge is not scaling well").
+    art.spark = CreateFrame("Frame", nil, bar)
+    art.spark:SetFrameLevel(bar:GetFrameLevel() + 3) -- over the liquid, which sits at the bar's own level
+    art.sparkSlices = {}
+    for i = 1, 3 do art.sparkSlices[i] = art.spark:CreateTexture(nil, "OVERLAY", nil, 2) end
+    local top, mid, bottom = art.sparkSlices[1], art.sparkSlices[2], art.sparkSlices[3]
+    top:SetPoint("TOPLEFT")
+    top:SetPoint("TOPRIGHT")
+    top:SetHeight(20 * Preview.CAST_SPARK_CAP)
+    bottom:SetPoint("BOTTOMLEFT")
+    bottom:SetPoint("BOTTOMRIGHT")
+    bottom:SetHeight(20 * Preview.CAST_SPARK_CAP)
+    mid:SetPoint("TOPLEFT", top, "BOTTOMLEFT")
+    mid:SetPoint("BOTTOMRIGHT", bottom, "TOPRIGHT")
+    Preview.CastSparkAtlas(art, "ui-castingbar-pip")
+    return art
+end
+
+-- The spark's tapered ends: 4.5 of its 20 high each, as far as it stands past the game's bar (measured on the capture:
+-- branding/art/cast-spark.png), so at the game's height it is the game's pip.
+Preview.CAST_SPARK_CAP = 4.5 / 20
+
+-- The spark's art (the pip, or the red one once interrupted) on its three slices, by its file with coordinates; without
+-- the file, the whole atlas stretched on the middle slice.
+function Preview.CastSparkAtlas(art, name)
+    art.sparkAtlas = name
+    local top, mid, bottom = art.sparkSlices[1], art.sparkSlices[2], art.sparkSlices[3]
+    local A = AtlasPlace(name, 1, 1)
+    if A and A.file then
+        local c = (A.b - A.t) * Preview.CAST_SPARK_CAP
+        local cuts = { { A.t, A.t + c }, { A.t + c, A.b - c }, { A.b - c, A.b } }
+        for i, t in ipairs(art.sparkSlices) do
+            t:SetTexture(A.file)
+            t:SetTexCoord(A.l, A.r, cuts[i][1], cuts[i][2])
+            t:Show()
+        end
+    else
+        top:Hide()
+        bottom:Hide()
+        mid:ClearAllPoints()
+        mid:SetAllPoints(art.spark)
+        if not Atlas(mid, name) then mid:SetColorTexture(1, 1, 1, 0.8) end
+    end
+end
+
+function Preview.CastArtHeight(art, h)
+    art.spark:SetSize(8, h + 9)
+end
+
 function Preview.CreateCast(parent)
     local holder = CreateFrame("Frame", nil, parent)
     holder:SetSize(CAST_W, CAST_H + 12)
     local bar = CreateFrame("StatusBar", nil, holder)
     bar:SetSize(CAST_W, CAST_H)
-    bar:SetPoint("TOPLEFT")
-    local function Tex(layer, sub, atlas, l, t, r, b)
-        local tex = bar:CreateTexture(nil, layer, nil, sub)
-        if not Atlas(tex, atlas) then tex:SetColorTexture(0, 0, 0, layer == "BACKGROUND" and 0.6 or 0) end
-        tex:SetPoint("TOPLEFT", l, t)
-        tex:SetPoint("BOTTOMRIGHT", r, b)
-        return tex
-    end
-    Tex("BACKGROUND", 0, "ui-castingbar-textbox", 0, 0, 0, -12)
-    Tex("BACKGROUND", 2, "ui-castingbar-background", -1, 1, 1, -1)
-    Tex("ARTWORK", 4, "ui-castingbar-frame", -2, 2, 2, -2)
+    -- From its text box's top: taller (castBarHeight), the bar grows up from its bottom, as yours does in game.
+    bar:SetPoint("BOTTOMLEFT", holder, "BOTTOMLEFT", 0, 12)
+    -- The text box keeps the game's place: 23 high, from 11 above the bar's bottom (the game's top) to 12 under it.
+    local box = bar:CreateTexture(nil, "BACKGROUND", nil, 0)
+    if not Atlas(box, "ui-castingbar-textbox") then box:SetColorTexture(0, 0, 0, 0.6) end
+    box:SetSize(CAST_W, CAST_H + 12)
+    box:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", 0, -12)
+    local art = Preview.CastArt(bar)
     local fill = bar:CreateTexture(nil, "ARTWORK")
     if not Atlas(fill, "ui-castingbar-filling-standard") then fill:SetColorTexture(1, 0.8, 0.2, 1) end
     bar:SetStatusBarTexture(fill)
@@ -1533,13 +1622,23 @@ function Preview.CreateCast(parent)
     bar:SetValue(0)
     bar.text = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     bar.text:SetSize(185, 16)
-    bar.text:SetPoint("TOP", 0, -10)
-    local spark = bar:CreateTexture(nil, "OVERLAY", nil, 2)
-    if not Atlas(spark, "ui-castingbar-pip") then spark:SetColorTexture(1, 1, 1, 0.8) end
-    spark:SetSize(8, 20)
+    bar.text:SetPoint("TOP", bar, "BOTTOM", 0, 1) -- the game's 10 under the top of its 11 high bar
+    local spark = art.spark
+    Preview.CastArtHeight(art, CAST_H)
+    -- The bar's height (castBarHeight), laid out again only when it changes.
+    function holder.SetBarHeight(_, h)
+        h = math.max(CAST_H, tonumber(h) or CAST_H)
+        if holder.barHeight == h then return end
+        holder.barHeight = h
+        bar:SetHeight(h)
+        holder:SetHeight(h + 12)
+        Preview.CastArtHeight(art, h)
+    end
     holder.castKind = "cast"
     bar.state = ns.Bars.Preview(bar, { key = "castBar", frame = "cast", unit = "player", kind = "cast", cast = true,
                                        exact = true, label = "preview cast bar",
+                                       -- Sliced for the tallest it can be (castBarHeight), as your taller bar is.
+                                       rows = ns.Liquid.RowsFor(ns.CastBar.Tall.MAX),
                                        choice = function() return ns.CastBar.Choice(holder.castKind) end,
                                        gameTheme = function() return ns.CastBar.THEMES[holder.castKind] end,
                                        -- On while any cast bar is, as the editor's cards are (their anyOf).

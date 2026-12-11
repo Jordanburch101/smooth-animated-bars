@@ -1061,6 +1061,15 @@ PlayerCastingBarFrame = CastBarOf(NewStatusBar("PlayerCastingBarFrame", UIParent
 TargetFrameSpellBar = CastBarOf(NewStatusBar("TargetFrameSpellBar", TargetFrame, 150, 10))
 FocusFrameSpellBar = CastBarOf(NewStatusBar("FocusFrameSpellBar", FocusFrame, 150, 10))
 TargetFrame.spellbar, FocusFrame.spellbar = TargetFrameSpellBar, FocusFrameSpellBar
+-- Your cast bar's Edit Mode box (EditModeCastBarSystemMixin:AnchorSelectionFrame, free of the player frame): from its
+-- top left to 12 under its bottom right (editModeSelectionBottomOffset), anchored once by the game.
+do
+    local sel = CreateFrame("Frame", nil, PlayerCastingBarFrame)
+    PlayerCastingBarFrame.Selection = sel
+    sel:SetPoint("TOPLEFT", PlayerCastingBarFrame, "TOPLEFT", 0, 0)
+    sel:SetPoint("BOTTOMRIGHT", PlayerCastingBarFrame, "BOTTOMRIGHT", 0, -12)
+    sel:Hide()
+end
 __castBars = { player = PlayerCastingBarFrame, target = TargetFrameSpellBar, focus = FocusFrameSpellBar }
 -- What each unit is casting, for UnitCastingInfo and UnitChannelInfo: { kind, name, trade, guid }, the name secret
 -- where asked; trade is its isTradeSkill (the sixth return, as the client's), true, false or secret, and guid the

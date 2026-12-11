@@ -142,6 +142,54 @@ An interrupt fills the liquid to full red at once (seen in game, 2026-12-11): as
 follows the bar's value. Asked whether to hold the liquid where the cast was cut, or pour it to the end instead: kept
 as the game does.
 
+## Cast Bar Height
+
+Asked for, "like we do with the health bars": `castBarHeight`, the game's 11 up to 30, for your own bar
+(`CastBar.Tall`). The game's own Edit Mode Bar Size scales the whole bar, width and height together, so a height of its
+own is a bar of ours drawn over the game's, as Bar Height does for the frames (`docs/findings/taller-bars.md`):
+
+- A StatusBar child of `PlayerCastingBarFrame`, anchored to its bottom edge and grown upward: it shows, hides, fades,
+  shakes and scales with the game's bar, and the game's text box, spell name and cast time stay where the game put
+  them, below it. It takes the game's bar's range and value every frame (handed to the widget only).
+- Its art is `Preview.CastArt` (the editor's example uses it too): the background stretched, the border in three
+  slices by file ID (its top and bottom 4 of 15 kept, measured on `cast-border.png`; its middle is clear), the spark
+  as tall as the bar and 4.5 past each edge, on its fill's edge (no arithmetic on the value), red once interrupted.
+- Above the game's bar by frame level, so the game's background, border, fill and the glows it plays at its own 11
+  high are under ours. The game's spark, which stands past its bar, is faded every frame (the game shows it and its
+  interrupt animation sets its alpha), and given back at the game's height. Seen in game: as the game faded its bar out
+  after a cast (ours, its child, fading with it), its border's top edge showed through ours half faded ("the original
+  bar can be seen briefly on the fade out"); its fill too had its alpha back, the liquid being on ours. So its
+  background, border and fill are faded every frame as well (`Tall.FadePieces`, the fill asked for each time), and given back with the spark. Its text
+  box stays the game's, below ours, and its glows and flashes (played by its animations) are left under ours.
+- The liquid is on a second spot of the player's (`u.tallSpot`, wanted while taller), the game's bar's spot not wanted
+  meanwhile; splashes and recolours go to whichever is live.
+- Seen in game, the leading edge did not scale well ("the leading edge is not scaling well", a screenshot at a taller
+  height): the spark, stretched whole, became a long rounded capsule, and the liquid's front, sliced for the height it
+  was built at, was stretched over a taller bar. The spark is now three slices on a frame of its own (its tapered ends
+  kept at 4.5 of its 20, measured on `cast-spark.png`, only its solid middle stretched), and the taller bar's liquid
+  (and the editor's example) is sliced for the tallest it can be (`spot.rows`, `Liquid.RowsFor(30)`), so its front
+  stays smooth at any height. Not yet seen in game since.
+- Locked under the player frame (the game's `UNITFRAME` look, Cast Bar Underneath, 150 x 10) the game's bar is left as
+  it is; checked each frame ours shows and each frame the liquid updates.
+
+Seen in game: Edit Mode's box (`Selection`) still outlining the game's 11 high bar inside ours. The game anchors it once
+(`EditModeCastBarSystemMixin:AnchorSelectionFrame`: free of the player frame, from the bar's top left to 12 under its
+bottom right, `editModeSelectionBottomOffset`; locked, 20 further left). So, as TallFrames does for the frames' boxes
+and with its helpers, while ours shows the box is re-anchored to the game's bar with its top raised by however much
+taller ours is, out of combat only (pending till `PLAYER_REGEN_ENABLED`), checked once a second (the game anchors it
+anew when the bar is locked or freed), and given the game's own offsets back after (`Tall.SyncSelection`). Not yet seen
+in game since.
+
+`/sab cast` turns every cast bar change of ours off (the three cast bars' settings, which takes the taller bar and its
+box with them) and back as they were, to compare with the game's own quickly (asked for, for debugging).
+
+From a review: the taller bar's wanted-ness is looked at again once a second too (with the box), as a layout applied
+with no cast going can lock the bar under the player frame while nothing else looks; the game's fill is asked for each
+time it is faded, not kept. Not yet seen in game: whether the game's red pip shows for the 0.1 s of its
+`InterruptSparkAnim` (it holds the spark at alpha 1, `setToFinalAlpha`) over our per-frame fade.
+
+Not done: the target's and focus's heights (their template adds an icon and a shield).
+
 ## Seen in game
 
 2026-12-09, the first trial (one look per cast type, no settings): the liquid fills the bar under the game's spark,

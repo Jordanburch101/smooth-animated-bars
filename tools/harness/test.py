@@ -256,7 +256,7 @@ check(not gone, f"every texture the liquid uses is in Media/ {gone}")
 lua.execute("SlashCmdList.SMOOTHANIMATEDBARS('debug')")
 dbg = [m for m in chat(lua) if "value secret" in m and ("|r player " in m or "|r target " in m)
        and "cast bar" not in m]
-cast_dbg = [m for m in chat(lua) if "|r player cast bar" in m]
+cast_dbg = [m for m in chat(lua) if "|r player cast bar (PlayerCastingBarFrame" in m]
 check(len(cast_dbg) == 1 and "live yes" in cast_dbg[0] and "mask yes" in cast_dbg[0],
       f"/sab debug reports the cast bar too ({cast_dbg})")
 check(len(dbg) == 4 and all("live yes" in m and "mask yes" in m and "error" not in m for m in dbg),
@@ -415,7 +415,7 @@ OPTION_KEYS = ["playerHealth", "healthColor", "playerPower", "powerColor", "targ
                "focusHealthHeight", "focusPowerHeight", "petHealthHeight", "petPowerHeight", "totHealthHeight",
                "totPowerHeight", "partyHealthHeight", "partyPowerHeight",
                "castBar", "targetCastBar", "focusCastBar", "castColor", "castChannelColor", "castInterruptedColor",
-               "castCraftColor"]
+               "castCraftColor", "castBarHeight"]
 keys = list(lua.eval("__ns.Editor.Keys()").values())
 check(sorted(keys) == sorted(OPTION_KEYS), f"the editor has a control for every setting ({sorted(set(keys) ^ set(OPTION_KEYS))})")
 check(all(lua.eval(f"__settings.{k} ~= nil") for k in OPTION_KEYS),
@@ -7725,6 +7725,110 @@ run(cb, 0.1)
 check(cb.eval("__theme()") == cb.eval("__ns.Themes.Get('frost').name"), "Crafting's own colour setting")
 cb.execute("__castEnd('done', __g); __settings.castCraftColor:SetValue('game')")
 run(cb, 3)
+# /sab cast: every cast bar change of ours off, to compare with the game's, and back as they were.
+cb.execute("__settings.focusCastBar:SetValue(false); SlashCmdList.SMOOTHANIMATEDBARS('cast')")
+run(cb, 0.1)
+check(not cb.eval("__ns.Core.db.castBar") and not cb.eval("__ns.Core.db.targetCastBar") and not cb.eval("__b().live"),
+      "/sab cast: the game's own cast bars")
+cb.execute("SlashCmdList.SMOOTHANIMATEDBARS('cast')")
+run(cb, 0.1)
+check(cb.eval("__ns.Core.db.castBar") and cb.eval("__ns.Core.db.targetCastBar") and not cb.eval("__ns.Core.db.focusCastBar")
+      and cb.eval("__b().live"), "/sab cast again: ours back, as they were (the focus's left off)")
+cb.execute("SlashCmdList.SMOOTHANIMATEDBARS('cast on')")
+check(cb.eval("__ns.Core.db.castBar") and not cb.eval("__ns.Core.db.focusCastBar"),
+      "/sab cast on: no change when on already, the focus's left off")
+cb.execute("__settings.focusCastBar:SetValue(true)")
+run(cb, 0.1)
+# Bar Height for your cast bar (castBarHeight, CastBar.Tall): at the game's 11 nothing of ours, taller a bar of ours
+# over the game's, grown up from its bottom, with the liquid; locked under the player frame, the game's again.
+cb.execute("""function __pu() return __ns.CastBar.BY_UNIT.player end
+    function __tb2() return __ns.Bars.stateOf[__pu().tall] end""")
+check(cb.eval("__pu().tall") is None and cb.eval("__cb.Spark:GetAlpha()") == 1,
+      "your cast bar at the game's height: no bar of ours built, the game's spark left alone")
+cb.execute("__settings.castBarHeight:SetValue(20)")
+run(cb, 0.1)
+check(cb.eval("__pu().tall ~= nil and __pu().tall:GetParent() == __cb and __pu().tall.h") == 20
+      and cb.eval("select(2, __pu().tall:GetPoint(1)) == __cb")
+      and cb.eval("(__pu().tall:GetPoint(1))") == "BOTTOMLEFT",
+      "taller: a bar of ours 20 high, a child of the game's, grown up from its bottom edge")
+check(cb.eval("__tb2() ~= nil and __tb2().live") and not cb.eval("__b().live"),
+      "the liquid on ours, not on the game's bar")
+check(cb.eval("#__pu().tall.art.border") == 3 and cb.eval("__pu().tall.art.border[1].h") == 4
+      and cb.eval("__pu().tall.art.spark.h") == 29,
+      "its border in three slices, the edges keeping their 4, its spark as tall as it and 4.5 over each edge")
+check(cb.eval("#__pu().tall.art.sparkSlices") == 3 and cb.eval("__pu().tall.art.sparkSlices[1].h") == 4.5
+      and cb.eval("__pu().tall.art.sparkSlices[3].h") == 4.5,
+      "its spark in three slices, its tapered ends kept at 4.5, only its middle stretched")
+check(cb.eval("select(2, __pu().tall.art.spark:GetPoint(1)) == __pu().tall:GetStatusBarTexture()")
+      and cb.eval("(__pu().tall.art.spark:GetPoint(1))") == "CENTER"
+      and cb.eval("(select(3, __pu().tall.art.spark:GetPoint(1)))") == "RIGHT",
+      "its spark on its fill's edge, wherever the game's value puts it (a channel's shrinking too)")
+check(cb.eval("__tb2().liquid.n") == cb.eval("__ns.Liquid.RowsFor(30)"),
+      "its liquid's front sliced for the tallest it can be, so it stays smooth at any height")
+cb.execute("__g = __cast('cast', 2)")
+run(cb, 0.6)
+check(cb.eval("__pu().tall.value == __cb.value and select(2, __pu().tall:GetMinMaxValues()) == 2")
+      and cb.eval("__ns.Bars.stateOf[__pu().tall].liquid.theme.name") == "Spellfire",
+      "it takes the game's bar's value every frame, and the cast's look")
+check(cb.eval("__cb.Spark:GetAlpha()") == 0 and cb.eval("__pu().tall.art.spark:GetAlpha()") == 1,
+      "the game's spark faded while ours shows")
+check(cb.eval("__cb.Background:GetAlpha()") == 0 and cb.eval("__cb.Border:GetAlpha()") == 0
+      and cb.eval("__cb:GetStatusBarTexture():GetAlpha()") == 0,
+      "and its background, border and fill, so none shows through ours as the bar fades out")
+check(cb.eval("__tb2().width") == 208 and cb.eval("""(function() local n = 0
+    for _, t in ipairs(__tb2().liquid.textures) do if t.shown then n = n + 1 end end return n end)()""") > 0,
+      "its liquid drawn, the game's bar's width")
+e0 = cb.eval("__tb2().liquid.energy")
+cb.execute("__tb2().sight = 'shown'; __castEnd('interrupted', __g)")
+run(cb, 0.05)
+check(cb.eval("__tb2().liquid.energy") > e0 and cb.eval("__tb2().liquid.theme.name") == "Crimson"
+      and cb.eval("__pu().tall.art.sparkAtlas") == "ui-castingbar-pip-red",
+      "interrupted: red, its splash on ours, our spark the game's red pip")
+run(cb, 3)
+cb.execute("__cb.look = 'UNITFRAME'; __g = __cast('cast', 1)")
+run(cb, 0.2)
+check(not cb.eval("__pu().tall:IsShown()") and cb.eval("__b().live") and cb.eval("__cb.Spark:GetAlpha()") == 1
+      and cb.eval("__cb.Background:GetAlpha()") == 1 and cb.eval("__cb.Border:GetAlpha()") == 1
+      and cb.eval("__cb:GetStatusBarTexture():GetAlpha()") == 0,
+      "locked under the player frame (the game's UNITFRAME look): the game's bar again, its spark, background and "
+      "border given back, its fill under the liquid again")
+cb.execute("__castEnd('done', __g); __cb.look = 'CLASSIC'")
+run(cb, 0.2)
+cb.execute("__g = __cast('cast', 1)")
+run(cb, 0.2)
+check(cb.eval("__pu().tall:IsShown()") and cb.eval("__tb2().live"), "freed again: taller again")
+# Edit Mode's box: raised by however much taller ours is, out of combat; given back at the game's height.
+cb.execute("""function __box() local s = __cb.Selection
+    local _, _, _, x1, y1 = s:GetPoint(1); local _, _, _, x2, y2 = s:GetPoint(2)
+    return x1 .. ',' .. y1 .. ',' .. x2 .. ',' .. y2 end""")
+check(cb.eval("__box()") == "0,9,0,-12", f"Edit Mode's box round ours: its top 9 higher ({cb.eval('__box()')})")
+cb.execute("__combat = true; __settings.castBarHeight:SetValue(24)")
+run(cb, 0.1)
+check(cb.eval("__box()") == "0,9,0,-12", "in combat: the box left as it is till out of it")
+cb.execute("__combat = false; __fire('PLAYER_REGEN_ENABLED')")
+check(cb.eval("__box()") == "0,13,0,-12", f"out of combat: round the 24 high bar ({cb.eval('__box()')})")
+# The game anchors its box anew (Cast Bar Underneath toggled, a layout applied): raised round ours again within a second.
+cb.execute("__cb.Selection:ClearAllPoints(); __cb.Selection:SetPoint('TOPLEFT', __cb, 'TOPLEFT', 0, 0)"
+           "; __cb.Selection:SetPoint('BOTTOMRIGHT', __cb, 'BOTTOMRIGHT', 0, -12)")
+run(cb, 1.2)
+check(cb.eval("__box()") == "0,13,0,-12", f"the game's box anchored anew: raised round ours again ({cb.eval('__box()')})")
+# Locked under the player frame with no cast going: noticed within a second, the game's pieces given back.
+cb.execute("__castEnd('done', __g)")
+run(cb, 3)
+cb.execute("__cb.look = 'UNITFRAME'")
+run(cb, 1.2)
+check(not cb.eval("__pu().tall:IsShown()") and cb.eval("__cb.Border:GetAlpha()") == 1 and cb.eval("__box()") == "0,0,0,-12",
+      "locked under the player frame with no cast going: ours given back within a second, the box too")
+cb.execute("__cb.look = 'CLASSIC'")
+run(cb, 1.2)
+cb.execute("__g = __cast('cast', 2)")
+run(cb, 0.2)
+cb.execute("__castEnd('done', __g); __settings.castBarHeight:SetValue(11)")
+run(cb, 3)
+check(cb.eval("__box()") == "0,0,0,-12", f"the game's height: the game's own box back ({cb.eval('__box()')})")
+check(not cb.eval("__pu().tall:IsShown()") and cb.eval("__b().live") and cb.eval("__cb.Spark:GetAlpha()") == 1
+      and not cb.eval("__tb2().live"),
+      "back at the game's height: ours hidden, the game's bar and spark as they were")
 # Secret arguments, as Forever may give a unit's casts: never compared.
 cb.execute("__g = __cast('cast', 1)")
 run(cb, 0.05)
@@ -7909,6 +8013,15 @@ check(not cb.eval("__pg.cards[2].summary.text").startswith("Off"),
       "your cast bar off, your target's on: the colours still there to change")
 run(cb, 0.1)
 check(cb.eval("__ns.Bars.stateOf[__ex.bar].live"), "and the example still shows them in its liquid")
+# Your cast bar's height: a slider on the page, the example's bar following it, grown up from its text box.
+check(cb.eval("__pg.sliders.castBarHeight ~= nil"), "a Cast Bar Height slider on the Cast Bar page")
+cb.execute("__pg.sliders.castBarHeight.slider:SetValue(24)")
+run(cb, 0.1)
+check(cb.eval("__ns.Core.db.castBarHeight") == 24 and cb.eval("__ex.bar.h") == 24 and cb.eval("__ex.h") == 36,
+      "set to 24: saved, and the example's bar 24 high over its text box")
+cb.execute("__pg.sliders.castBarHeight.slider:SetValue(11)")
+run(cb, 0.1)
+check(cb.eval("__ex.bar.h") == 11, "back to the game's 11")
 # Channels open, then another frame's page: the example goes back to every kind in turn, not channels alone.
 cb.execute("__pg.open = nil; __click(__pg.cards[2].header)")
 run(cb, 0.3)
@@ -8009,7 +8122,7 @@ FRAME_CASES = [("PlayerFrame", "player", "playerHealth,playerPower", 2, 2),
                ("PartyFrame", "party", "partyHealth,partyPower", 2, 2),
                ("CompactRaidFrameContainer", "raid", "raidHealth,raidPower", 2, 0),
                ("PersonalResourceDisplayFrame", "prd", "prdHealth,prdPower", 2, 0),
-               ("PlayerCastingBarFrame", "cast", "", 4, 0)]
+               ("PlayerCastingBarFrame", "cast", "", 4, 1)]
 for gf, fid, keys, swatches, sliders in FRAME_CASES:
     em.execute(f"__dlg:AttachToSystemFrame({gf})")
     got = em.eval(f"(function() local t = {{}} for k in pairs(__P('{fid}').checks) do t[#t + 1] = k end"

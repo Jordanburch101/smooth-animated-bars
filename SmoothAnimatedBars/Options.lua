@@ -82,7 +82,7 @@ local function BuildPage(title)
     about:SetPoint("RIGHT", strip, "RIGHT", -6, 0)
     about:SetJustifyH("LEFT")
     about:SetWordWrap(true)
-    about:SetText("Animated liquid in your health and power bars: your own frame, your target, focus, pet and party, "
+    about:SetText("Animated health and power bars: your own frame, your target, focus, pet and party, "
         .. "raid frames, nameplates and the Personal Resource Display, and in your cast bars, with markers for your "
         .. "DoTs, heals, mana and rage.")
 

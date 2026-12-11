@@ -64,19 +64,22 @@ CastBar.UNITS = {
 }
 CastBar.BY_UNIT = {}
 
--- Our state of a unit's bar while its liquid shows, else nil.
-local function State(u)
-    local bar = u.find()
+-- Our state of a unit's bar while its liquid shows, else nil: the taller bar's while it is in use (CastBar.Tall).
+local function Live(bar)
     local b = bar and ns.Bars.stateOf[bar]
     if b and b.live and not b.err then return b end
 end
+local function State(u)
+    return Live(u.tall) or Live(u.find())
+end
 
--- The cast type showing on a unit's bar now: its liquid takes its look.
+-- The cast type showing on a unit's bar now: its liquid takes its look, on the taller bar too.
 local function Show(u, kind)
     if u.kind == kind then return end
     u.kind = kind
     local bar = u.find()
     if bar then ns.Bars.Recolor(bar) end
+    if u.tall then ns.Bars.Recolor(u.tall) end
 end
 
 -- Red after an interrupt until the next cast, or until the bar has faded: only this interrupt's timer clears it, not an
@@ -215,7 +218,206 @@ function CastBar.Update(u, b)
     local f = CastBar.Progress(u, b.bar)
     b.liquid.ambientGain = f and f ^ CastBar.BUILD or 1
     b.liquid.ownPace = true -- its veins flow at their own calm pace, not hurried by the fill (Liquid.lua)
+    -- Your bar locked under the player frame or freed (Edit Mode's Cast Bar Underneath: the game's look changes), while
+    -- it shows: the taller bar taken up or given back.
+    if u.unit == "player" and CastBar.Tall.Wanted(u) ~= (u.tallOn or false) and not u.tallPending then
+        u.tallPending = true
+        C_Timer.After(0, function()
+            u.tallPending = nil
+            CastBar.Tall.Apply()
+            ns.Bars.Apply()
+        end)
+    end
 end
+
+--------------------------------------------------------------------------------
+-- Bar Height for your cast bar (castBarHeight), asked for "like we do with the health bars"
+--------------------------------------------------------------------------------
+
+-- Taller than the game's 11, your cast bar is a bar of ours drawn over the game's (TallFrames does the same for the unit
+-- frames): a child of the game's bar, so it shows, hides, fades, shakes and scales (Edit Mode's Bar Size) with it,
+-- grown upward from its bottom edge, so the game's text box, spell name and cast time stay where the game put them,
+-- below it. It has the game's background, border and spark at its height (Preview.CastArt), and the liquid, on a spot
+-- of its own (the game's bar's spot is not wanted meanwhile). Its frame level is above the game's bar, so the game's
+-- background, border, fill and the glows and flashes it plays at its own 11 high are under ours. The game's pieces ours
+-- redraws (its spark, which stands out above and below its bar, its background, border and fill: Tall.FadePieces) are
+-- faded every frame, as the game shows them and its animations set their alpha, since half faded with the bar they
+-- showed through ours; and given their alpha back with the game's height. Locked under the player frame (the game's
+-- UNITFRAME look, Cast Bar Underneath) the game's bar is left as it is. The target's and focus's: not yet.
+local Tall = { BASE = 11, MAX = 30 }
+CastBar.Tall = Tall
+
+function Tall.Height()
+    local h = tonumber(ns.Core.Get("castBarHeight")) or Tall.BASE
+    return math.max(Tall.BASE, math.min(Tall.MAX, math.floor(h + 0.5)))
+end
+
+-- Whether a unit's bar is drawn taller: your cast bar on, a height not the game's, in its own place.
+function Tall.Wanted(u)
+    if u.unit ~= "player" or not ns.Core.Get(u.key) or Tall.Height() <= Tall.BASE then return false end
+    local gb = u.find()
+    return gb ~= nil and gb.look ~= "UNITFRAME"
+end
+
+-- The game's pieces ours draws again at its height, set to an alpha: its background and border (kept once found) and its
+-- fill, asked for each time, as Bars.lua's HideGameFill does (the game sets its fill's art at every cast's start and
+-- end, and the texture might not stay the same one). The text box stays the game's, below ours.
+Tall.pieces = {} -- the game's bar -> its background and border (kept here: nothing is written onto the game's frames)
+function Tall.FadePieces(gb, alpha)
+    local p = Tall.pieces[gb]
+    if not p then
+        p = {}
+        for _, piece in ipairs({ gb.Background, gb.Border }) do
+            if type(piece) == "table" and piece.SetAlpha then p[#p + 1] = piece end
+        end
+        Tall.pieces[gb] = p
+    end
+    for i = 1, #p do p[i]:SetAlpha(alpha) end
+    local fill = gb:GetStatusBarTexture()
+    if fill then fill:SetAlpha(alpha) end
+end
+
+-- Each frame while it shows: our bar takes the game's range and value (secret or not: only handed to the widget), and
+-- our spark shows while the game's does, in its colour (red once interrupted), the game's faded.
+local function Mirror(u)
+    local f, gb = u.tall, u.find()
+    if not gb then return end
+    if gb.look == "UNITFRAME" and not u.tallPending then -- locked under the player frame: the game's bar again
+        u.tallPending = true
+        C_Timer.After(0, function()
+            u.tallPending = nil
+            Tall.Apply()
+            ns.Bars.Apply()
+        end)
+    end
+    f:SetMinMaxValues(gb:GetMinMaxValues())
+    f:SetValue(gb:GetValue())
+    -- The game's pieces ours redraws faded, every frame: under ours they are hidden, but as the game fades its bar out
+    -- (ours, its child, with it) they showed through ours half faded (seen in game: its border's top edge across ours,
+    -- "the original bar can be seen briefly on the fade out"). Its fill too: its liquid is on ours meanwhile, so
+    -- Bars.lua has given its alpha back.
+    Tall.FadePieces(gb, 0)
+    local spark, art = gb.Spark, f.art
+    if spark then
+        spark:SetAlpha(0)
+        local ok, shown = pcall(spark.IsShown, spark)
+        if ok and Secret(shown) then
+            if not pcall(art.spark.SetAlphaFromBoolean, art.spark, shown, 1, 0) then art.spark:SetAlpha(1) end
+        else
+            art.spark:SetAlpha(ok and shown and 1 or 0)
+        end
+    end
+    local atlas = u.kind == "interrupted" and "ui-castingbar-pip-red" or "ui-castingbar-pip"
+    if art.sparkAtlas ~= atlas then ns.Preview.CastSparkAtlas(art, atlas) end
+end
+
+-- Edit Mode's box round your cast bar (gf.Selection), asked for: anchored once by the game from the bar's top left to
+-- 12 under its bottom right (EditModeCastBarSystemMixin:AnchorSelectionFrame), so it outlined the game's 11 high bar
+-- inside our taller one. While ours shows it is re-anchored to the game's bar with its top raised by however much
+-- taller ours is, and given the game's own offsets back after, as TallFrames does for the frames' boxes (SyncSelection;
+-- its ReadBox, SameBox and SetBox). Out of combat only (pending till then); nothing of Edit Mode's called or hooked.
+-- The game's own box is read whenever the box is not the one we set (it anchors it anew when the bar is locked to the
+-- player frame or freed).
+function Tall.SyncSelection(u, want)
+    local gb = u.find()
+    local sel = gb and gb.Selection
+    local TF = ns.TallFrames
+    if type(sel) ~= "table" or not TF then return end
+    if InCombatLockdown() then
+        u.selPending = true
+        return
+    end
+    u.selPending = nil
+    local ok, cur = pcall(TF.ReadBox, sel, gb)
+    if not (ok and cur) then return end
+    if want then
+        if not TF.SameBox(cur, u.selSet) then u.selOrig = cur end
+        local o = u.selOrig
+        local box = { o[1], o[2] + (Tall.Height() - Tall.BASE), o[3], o[4] }
+        if not TF.SameBox(cur, box) then pcall(TF.SetBox, sel, gb, box) end
+        u.selSet = box
+    else
+        if u.selOrig and TF.SameBox(cur, u.selSet) then pcall(TF.SetBox, sel, gb, u.selOrig) end
+        u.selSet = nil
+    end
+end
+
+-- Our bar for a unit, built the first time it is wanted.
+function Tall.Build(u)
+    if u.tall then return u.tall end
+    local gb = u.find()
+    if not gb then return nil end
+    local f = CreateFrame("StatusBar", nil, gb)
+    f:SetPoint("BOTTOMLEFT", gb, "BOTTOMLEFT")
+    f:SetPoint("BOTTOMRIGHT", gb, "BOTTOMRIGHT")
+    -- Its width is the game's bar's by those anchors; given too where it reads plainly (the mock sizes by it).
+    local ok, w = pcall(gb.GetWidth, gb)
+    if ok and not Secret(w) and type(w) == "number" and w > 0 then f:SetWidth(w) end
+    f:SetHeight(Tall.BASE)
+    f:SetStatusBarTexture("ui-castingbar-filling-standard")
+    f:SetMinMaxValues(0, 1)
+    f:SetValue(0)
+    f.art = ns.Preview.CastArt(f)
+    -- Its spark on its fill's edge, wherever the game's value puts it (no arithmetic on the value).
+    f.art.spark:SetPoint("CENTER", f:GetStatusBarTexture(), "RIGHT", 0, 0)
+    f:SetScript("OnUpdate", function() Mirror(u) end)
+    f:Hide()
+    u.tall = f
+    return f
+end
+
+-- Taken up or given back for each unit, as its settings and the game's look say (Core's ApplyBars, before the bars).
+function Tall.Apply()
+    for _, u in ipairs(CastBar.UNITS) do
+        local on = Tall.Wanted(u)
+        if on then
+            local f = Tall.Build(u)
+            if f then
+                local h = Tall.Height()
+                f:SetHeight(h)
+                ns.Preview.CastArtHeight(f.art, h)
+                f:Show()
+                Mirror(u)
+                Tall.SyncSelection(u, true)
+            end
+        elseif u.tall and u.tallOn then
+            u.tall:Hide()
+            local gb = u.find()
+            if gb then -- the game's pieces given back (its fill hidden again by Bars.lua if its liquid comes back)
+                if gb.Spark then gb.Spark:SetAlpha(1) end
+                Tall.FadePieces(gb, 1)
+            end
+            Tall.SyncSelection(u, false)
+        end
+        u.tallOn = on and u.tall ~= nil
+    end
+end
+
+-- The box checked again once a second while ours is in use (the game may anchor it anew: Edit Mode opened, the bar
+-- locked or freed), and out of combat when it waited for that.
+local selTicker = CreateFrame("Frame")
+selTicker:RegisterEvent("PLAYER_REGEN_ENABLED")
+selTicker:SetScript("OnEvent", function()
+    for _, u in ipairs(CastBar.UNITS) do
+        if u.selPending then Tall.SyncSelection(u, u.tallOn or false) end
+    end
+end)
+-- Whether ours is wanted is looked at again too: the bar locked under the player frame or freed (an Edit Mode layout
+-- applied) while no cast is going, when neither the liquid nor ours looks at it (a review found the game's pieces left
+-- faded till the next cast).
+C_Timer.NewTicker(1, function()
+    local changed = false
+    for _, u in ipairs(CastBar.UNITS) do
+        if u.unit == "player" and Tall.Wanted(u) ~= (u.tallOn or false) then changed = true end
+    end
+    if changed then
+        Tall.Apply()
+        ns.Bars.Apply()
+    end
+    for _, u in ipairs(CastBar.UNITS) do
+        if u.tallOn then Tall.SyncSelection(u, true) end
+    end
+end)
 
 -- Each unit's cast events, on a frame of its own, listened to only while its liquid is wanted.
 CastBar.EVENTS = { "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_SUCCEEDED",
@@ -225,12 +427,24 @@ for _, u in ipairs(CastBar.UNITS) do
     u.kind = "cast"
     u.events = CreateFrame("Frame")
     u.events:SetScript("OnEvent", function(_, ...) OnEvent(u, ...) end)
-    u.spot = { key = u.key, frame = "cast", unit = u.unit, kind = "cast", label = u.label, optional = true,
-               exact = true, cast = true, effects = "castBar", -- every cast bar takes the effects set on the Casts card
-               choice = function() return CastBar.Choice(u.kind) end, find = u.find,
-               gameTheme = function() return CastBar.THEMES[u.kind] or CastBar.THEMES.cast end,
-               update = function(b) CastBar.Update(u, b) end }
-    ns.Bars.AddSpot(u.spot)
+    local function Spot(fields)
+        local spot = { key = u.key, frame = "cast", unit = u.unit, kind = "cast", label = u.label, optional = true,
+                       exact = true, cast = true, effects = "castBar", -- every cast bar takes the Casts card's effects
+                       choice = function() return CastBar.Choice(u.kind) end, find = u.find,
+                       gameTheme = function() return CastBar.THEMES[u.kind] or CastBar.THEMES.cast end,
+                       update = function(b) CastBar.Update(u, b) end }
+        for k, v in pairs(fields) do spot[k] = v end
+        ns.Bars.AddSpot(spot)
+        return spot
+    end
+    -- The game's bar, while it is not drawn taller; and your taller bar (CastBar.Tall), while it is.
+    u.spot = Spot({ want = function() return ns.Core.Get(u.key) and not Tall.Wanted(u) end })
+    if u.unit == "player" then
+        -- Its front sliced for the tallest it can be: built at one height and stretched to another, the slices stepped
+        -- (asked: "the leading edge is not scaling well").
+        u.tallSpot = Spot({ label = u.label .. " (taller)", want = function() return Tall.Wanted(u) end,
+                            find = function() return Tall.Build(u) end, rows = ns.Liquid.RowsFor(Tall.MAX) })
+    end
     CastBar.BY_UNIT[u.unit] = u
 end
 CastBar.OnEvent = OnEvent
@@ -239,8 +453,9 @@ CastBar.events = CastBar.BY_UNIT.player.events
 CastBar.ours = {}
 for _, u in ipairs(CastBar.UNITS) do CastBar.ours[u.events] = true end
 
--- Called whenever the bars are applied (Core's ApplyBars: at login and when a bar's setting changes).
+-- Called whenever the bars are applied (Core's ApplyBars: at login and when a bar's setting changes), before the bars.
 function CastBar.Listen()
+    Tall.Apply()
     for _, u in ipairs(CastBar.UNITS) do
         local on = ns.Core.Get(u.key) and true or false
         for _, event in ipairs(CastBar.EVENTS) do

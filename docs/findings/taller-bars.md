@@ -1,6 +1,7 @@
 # Bar Height
 
-Taller player, target, focus, pet and party frames (TallFrames.lua). What the game's frames show and what is still missing: [TALLER_BARS_GOALS.md](../TALLER_BARS_GOALS.md).
+Taller player, target, focus, pet and party frames (TallFrames.lua). Your cast bar's height (`castBarHeight`) is done
+the same way in `CastBar.lua`: [cast-bar.md](cast-bar.md), Cast Bar Height. What the game's frames show and what is still missing: [TALLER_BARS_GOALS.md](../TALLER_BARS_GOALS.md).
 
 ## Bar Height (taller bars)
 

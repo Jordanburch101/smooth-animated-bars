@@ -17,13 +17,13 @@ login lets you pick a look, or skip it.
 
 ## What you get
 
-- **Liquid in every bar** of your frame, your target's, pet's, focus's and target of target's, and your party's.
+- **Every bar** of your frame, your target's, pet's, focus's and target of target's, and your party's.
 - **Raid frames (optional):** health and power for every raid member, and for your party in raid-style frames.
 - **Nameplates (optional):** enemy and friendly nameplates, with your DoTs on every mob that has them.
 - **The Personal Resource Display:** the game's extra health and power bars, with everything your own frame gets.
 - **Cast bars:** yours, and your target's and focus's. Gold for a cast, green for a channel and red when
   interrupted, the game's own colours, and blue for your crafting, with a splash as a cast lands. Pick any theme for
-  each.
+  each, and make your own cast bar taller.
 - **Bar Height (optional):** make any frame's health and power bars taller, the frame drawn from the game's own art.
 - **Every power type:** mana, rage, energy and focus, in the game's colours.
 - **Follows the fight:** the liquid moves to wherever the game's bar is, and stirs with every hit, heal and tick.
@@ -153,6 +153,8 @@ Mode's Cast Bar options.
 - **Pick any theme for each kind of cast,** or give any bar the four made for it: Spellfire, Emerald, Artisan and
   Crimson.
 - **Crafting shows on your own bar,** as in the game: its target and focus bars leave crafting out.
+- **Cast Bar Height:** make your own cast bar taller, up to 30. It grows upward from the game's art, the spell's
+  name staying below it; locked under your player frame, it stays the game's size.
 
 <p align="center"><img src="https://raw.githubusercontent.com/Jordanburch101/smooth-animated-bars/refs/heads/main/branding/gallery/casts.png" alt="The cast bar's four looks, each mid-cast on the game's cast bar: gold for a cast, green for a channel, blue for crafting and red when interrupted" width="560"></p>
 
@@ -309,6 +311,7 @@ lively the liquid is, your DoTs, and nameplates, each shown on example frames. S
 |---|---|
 | `/sab` | Open the editor |
 | `/sab off` / `/sab on` | The game's own bars everywhere, or the liquid back in your frames (raid frames and nameplates stay as they are) |
+| `/sab cast` | The game's own cast bars, or ours again: to compare them |
 | `/sab setup` | Run the setup again |
 | `/sab changes` | What changed in recent versions |
 | `/sab debug` | What each bar is doing, if something looks wrong |

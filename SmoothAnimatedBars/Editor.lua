@@ -67,9 +67,9 @@ end
 -- The cast bars' on/off settings (FRAMES.cast).
 local CAST_KEYS = { "castBar", "targetCastBar", "focusCastBar" }
 local FRAMES = {
-    player = { label = "Player", desc = "Liquid in your own health and power bars.",
+    player = { label = "Player", desc = "Your own health and power bars.",
                bars = TwoBars("player", "player", "healthColor", "powerColor"), sliders = HeightSliders("player") },
-    target = { label = "Target", desc = "Liquid in your target's bars. Class Color shows a targeted player's class.",
+    target = { label = "Target", desc = "Your target's bars. Class Color shows a targeted player's class.",
                same = "Same as Yours", whose = "your", mobs = "TargetUsesClass",
                bars = TwoBars("target", "target", "targetHealthColor", "targetPowerColor"),
                rows = {
@@ -79,22 +79,22 @@ local FRAMES = {
                      shown = function() return Get("targetHealth") end },
                },
                sliders = HeightSliders("target") },
-    focus = { label = "Focus", desc = "Liquid in your focus's bars.", same = "Same as Target", whose = "your target's",
+    focus = { label = "Focus", desc = "Your focus's bars.", same = "Same as Target", whose = "your target's",
               mobs = "TargetUsesClass", bars = TwoBars("focus", "focus", "focusHealthColor", "focusPowerColor"),
               sliders = HeightSliders("focus") },
-    pet = { label = "Pet", desc = "Liquid in your pet's bars. With Class Color your pet takes your class.",
+    pet = { label = "Pet", desc = "Your pet's bars. With Class Color your pet takes your class.",
             same = "Same as Yours", whose = "your", bars = TwoBars("pet", "pet", "petHealthColor", "petPowerColor"),
             sliders = HeightSliders("pet", { 11, 7 }) },
-    tot = { label = "Target of Target", desc = "Liquid in your target's target's and your focus's target's bars.",
+    tot = { label = "Target of Target", desc = "Your target's target's and your focus's target's bars.",
             same = "Same as Target", whose = "your target's", mobs = "TargetUsesClass",
             bars = TwoBars("tot", "tot", "totHealthColor", "totPowerColor"), sliders = HeightSliders("tot", { 11, 7 }) },
-    party = { label = "Party", desc = "Liquid in your party members' bars. While a member is offline the game's grey "
+    party = { label = "Party", desc = "Your party members' bars. While a member is offline the game's grey "
                   .. "bar comes back. Class Color shows each member's class.",
               same = "Same as Yours", whose = "your",
               bars = TwoBars("party", "party", "partyHealthColor", "partyPowerColor"),
               -- The game stacks the members 10 apart and each frame has 2 under its art: 12 of room, so 8 and 4.
               sliders = HeightSliders("party", { 10, 7 }, { 8, 4 }) },
-    raid = { label = "Raid", desc = "Liquid in the raid frames, and the party's in raid style. The game's names, icons, "
+    raid = { label = "Raid", desc = "The raid frames, and the party's in raid style. The game's names, icons, "
                  .. "heal prediction and shields stay on top. Game Colour takes the raid frames' own colours.",
              same = "Same as Party", whose = "your party's",
              bars = TwoBars("raid", "raid", "raidHealthColor", "raidPowerColor") },
@@ -104,7 +104,7 @@ local FRAMES = {
     -- The cast bars (CastBar.lua): yours, your target's and your focus's, each on or off (rows, first: rowsFirst), all
     -- three in a colour for each cast type (cards with no check of their own: noCheck; on while any cast bar is, anyOf).
     -- The Casts card carries every cast bar's effects; the others (shared) only their colour.
-    cast = { label = "Cast Bar", desc = "Liquid in your cast bar and your target's and focus's, with a colour for each "
+    cast = { label = "Cast Bar", desc = "Your cast bar and your target's and focus's, with a colour for each "
                  .. "kind of cast. Game Colour is the game's own: gold, green for a channel, red once interrupted, and "
                  .. "Artisan for your crafting.",
              rowsFirst = true,
@@ -113,6 +113,10 @@ local FRAMES = {
                  { key = "targetCastBar", label = "Your Target's Cast Bar", desc = "Under your target's frame." },
                  { key = "focusCastBar", label = "Your Focus's Cast Bar", desc = "Under your focus's frame." },
              },
+             -- Your cast bar's height (CastBar.Tall), as the frames' Bar Height.
+             sliders = { { key = "castBarHeight", label = "Your Cast Bar's Height", min = 11, max = 30, base = 11,
+                           desc = "The game's is 11. Taller, your cast bar grows upward, drawn from the game's own "
+                               .. "art. Left as the game's while it is locked under your frame." } },
              bars = {
                  -- colourLabel, colourTitle: as the Edit Mode dialog names them (EditModePanel.lua).
                  { on = "castBar", color = "castColor", frame = "cast", kind = "cast", label = "Casts", noCheck = true,
@@ -128,7 +132,7 @@ local FRAMES = {
                    label = "Interrupted", noCheck = true, shared = true, anyOf = CAST_KEYS,
                    colourLabel = "Interrupted", colourTitle = "Interrupted Colour" },
              } },
-    plates = { label = "Nameplates", desc = "Liquid in nameplates' health bars: the first 15 enemies in a crowd, and up "
+    plates = { label = "Nameplates", desc = "Nameplates' health bars: the first 15 enemies in a crowd, and up "
                    .. "to 10 friends. Friendly nameplates in dungeons are locked to addons.",
                mobs = "PlatesUseClass",
                bars = {
@@ -303,7 +307,7 @@ local TABS = {
       desc = "Unit frame addons can hand their health and power bars to Smooth Animated Bars.",
       rows = {
           { key = "externalBars", label = "Other Addons' Bars",
-            desc = "Liquid in their bars. They keep the colours you set in that addon, unless it offers a theme from here." },
+            desc = "Their bars too. They keep the colours you set in that addon, unless it offers a theme from here." },
           { key = "externalColors", label = "Your Colours on Their Bars",
             desc = "Their bars take the colour you pick here for the frame each one stands for, Game Colour too: green "
                 .. "health, and power in its own colour.",
@@ -2129,9 +2133,12 @@ local function ApplyHeights()
         parts[#parts + 1] = singles[id][1]
         parts[#parts + 1] = singles[id][2]
     end
+    local castH = tonumber(Get("castBarHeight")) or 11
+    parts[#parts + 1] = castH
     local applied = table.concat(parts, ",")
     if applied == ui.heights then return end
     ui.heights = applied
+    if ui.examples.cast and ui.examples.cast.SetBarHeight then ui.examples.cast:SetBarHeight(castH) end
     -- The single frames (Preview.CreateSingle), each laid out as its real frame is.
     for id, tall in pairs(singles) do
         if ui.examples[id] and ui.examples[id].SetTall then ui.examples[id]:SetTall(tall) end

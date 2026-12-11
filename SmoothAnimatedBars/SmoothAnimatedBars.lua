@@ -95,6 +95,8 @@ local DEFAULTS = {
     castChannelColor     = "game",
     castInterruptedColor = "game",
     castCraftColor       = "game",
+    -- Your cast bar's height: the game's 11, or taller, drawn by the addon (CastBar.Tall)
+    castBarHeight        = 11,
     -- What Class Color gives a mob: "reaction", "game" (the bar's own colour), "class" (its own) or "own" (the player's)
     mobClassColor = "reaction",
     -- Effects, read live by the liquid
@@ -343,6 +345,7 @@ local SETTING_APPLY = {
     end,
 }
 for _, key in ipairs(BAR_KEYS) do SETTING_APPLY[key] = function() ApplyBars(true) end end
+SETTING_APPLY.castBarHeight = function() ApplyBars(false) end -- your taller cast bar taken up or given back
 for _, key in ipairs(EFFECT_COLOR_KEYS) do SETTING_APPLY[key] = function() RecolorMarkers(key) end end
 -- The player's and target's bar heights: a frame of ours in place of the game's while they are not the game's.
 for _, key in ipairs({ "playerHealthHeight", "playerPowerHeight", "targetHealthHeight", "targetPowerHeight",
@@ -1163,6 +1166,7 @@ events:RegisterEvent("PLAYER_ENTERING_WORLD")
 local HELP = {
     "/sab - open the editor: every setting beside a live preview",
     "/sab off - the game's own bars everywhere; /sab on - the liquid back in your frames (raid frames and nameplates stay as they are)",
+    "/sab cast - your, your target's and your focus's cast bars the game's own, or ours again: to compare",
     "/sab setup - open the setup wizard",
     "/sab changes - what's new in the latest versions",
     "/sab debug - what each bar is doing",
@@ -1472,7 +1476,30 @@ SlashCmdList.SMOOTHANIMATEDBARS = function(input)
                 Core.SetSetting(key, false)
             end
         end
-        Core.Print(cmd == "on" and "Liquid in the unit frames' bars." or "The game's own bars again.")
+        Core.Print(cmd == "on" and "Your frames' bars animated again." or "The game's own bars again.")
+    elseif cmd == "cast" or cmd == "cast on" or cmd == "cast off" then
+        -- Every cast bar change of ours (the liquid, the taller bar, its Edit Mode box) off or back, to compare with
+        -- the game's own bars quickly (asked for, for debugging): the cast bars on now are kept for the way back (for
+        -- this session), and with none kept all three come back.
+        local keys = { "castBar", "targetCastBar", "focusCastBar" }
+        local any = false
+        for _, key in ipairs(keys) do any = any or (db[key] and true or false) end
+        local off = cmd == "cast off" or (cmd == "cast" and any)
+        if cmd == "cast on" and any then
+            Core.Print("Cast bars: ours already.") -- left as they are, any turned off kept off
+        elseif off then
+            if any then
+                Core.castWere = {}
+                for _, key in ipairs(keys) do Core.castWere[key] = db[key] and true or false end
+            end
+            for _, key in ipairs(keys) do Core.SetSetting(key, false) end
+            Core.Print("Cast bars: the game's own. /sab cast brings ours back.")
+        else
+            local were = Core.castWere
+            for _, key in ipairs(keys) do Core.SetSetting(key, not were or were[key] or false) end
+            Core.castWere = nil
+            Core.Print("Cast bars: ours again.")
+        end
     elseif cmd == "capture" then -- photographs the frame art for the gallery; see Capture.lua
         ns.Capture.Start()
     elseif cmd == "capture plates" then -- the same for a nameplate's art

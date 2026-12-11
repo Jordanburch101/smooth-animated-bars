@@ -26,7 +26,8 @@ is for players. This file holds the rules and the traps; the rest is in `docs/`:
   `docs/findings/taller-bars.md`), a frame of ours is drawn in place of the game's, and the game's pieces it redraws are
   faded (alpha 0) meanwhile and given their alpha back after. Nothing is ever drawn over or faded at the game's heights.
   Also asked for: meanwhile the game's Edit Mode box (`gf.Selection`) is re-anchored to the game's frame by wider
-  offsets, round ours, out of combat, and given the game's own offsets back after (`TallFrames.SyncSelection`).
+  offsets, round ours, out of combat, and given the game's own offsets back after (`TallFrames.SyncSelection`; your cast
+  bar's taller look the same, `CastBar.Tall.SyncSelection`).
   Also asked for: our options inside the game's Edit Mode dialog for each frame we cover (`EditModePanel.lua`). A
   `hooksecurefunc` on its `UpdateExtraButtons` (the only change to the dialog: the game's own wrapper on that method)
   shows a child frame of ours, with no fields set on it, that the dialog's own layout takes in; the Party frame's
@@ -64,7 +65,9 @@ is for players. This file holds the rules and the traps; the rest is in `docs/`:
 - **Commits:** stage the files you changed by name, never `git add -A`. Commit messages are plain and
   professional.
 - **Changelog:** add player-facing notes to `CHANGELOG.md` under the next version as features land
-  (`### New`, `### Fixed`, no internal changes).
+  (`### New`, `### Fixed`, no internal changes). Keep each note short and plain, a line or two, as 1.16.3's are (asked
+  for): what a player gets or what now works, no bold titles, no how it works. Never "Liquid in your ..." in anything
+  a player reads (asked for): name the thing itself.
 - **Releases:** follow `docs/RELEASE.md` step by step.
 
 ## Traps

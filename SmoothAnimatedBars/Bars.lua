@@ -1394,7 +1394,10 @@ local function NewBar(spot, bar)
     b.spill = spill
     b.opts = Bars.FillEffects(b)
     Bars.stateOf[bar] = b
-    b.liquid = ns.Liquid.New(mover, math.max(w, 1) + ROOM, math.max(h, 1), ns.Themes.Get(ns.Themes.default), b.opts)
+    -- spot.rows: its front's slices, for a bar whose height the player changes (a cast bar's, CastBar.Tall), so the
+    -- front stays smooth at every height; else as many as its height now asks (Liquid.RowsFor).
+    b.liquid = ns.Liquid.New(mover, math.max(w, 1) + ROOM, math.max(h, 1), ns.Themes.Get(ns.Themes.default), b.opts,
+        spot.rows)
     -- The bar's mask cuts the liquid to the bar. Motes are left free to fly off the front. A nameplate's bar has no
     -- mask, and its bronze rim has cut corners that a square liquid would cover, so the liquid there takes a mask of
     -- the addon's own in the shape of the game's fill (PlateMask.tga, make_media.py). So do the Personal Resource
