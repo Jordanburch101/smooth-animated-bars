@@ -319,7 +319,7 @@ local ALIASES = { dots = "combat", heals = "combat", mana = "combat", fury = "co
 -- And the Combat sub-tab each opens at.
 local ALIAS_SUB = { dots = "markers", heals = "markers", mana = "mana", fury = "mana", threat = "threat" }
 
--- The colour choices in groups, as Themes.lua lays them out; a theme not named here goes in the last group.
+-- The colour choices in groups, as Themes.lua lays them out; a theme not named here goes in Elements.
 local THEME_GROUPS = {
     { "Basics", { "game", "class", "faction", "luxthos", "prismatic" } },
     { "Colours", { "arcane", "fel", "holy", "blood", "ember", "tidal", "plague", "midnight", "sunset" } },
@@ -796,7 +796,7 @@ local function ColourPane(drawer, bar, f)
             if key == "game" and bar.effect then key = "default" end
             if key == "game" or key == "default" or ns.Themes.list[key] then keys[#keys + 1] = key end
         end
-        if i == #THEME_GROUPS then
+        if g[1] == "Elements" then -- a theme listed in no group (a review: not under Casting, the last)
             for _, key in ipairs(ns.Themes.order) do
                 if not listed[key] then keys[#keys + 1] = key end
             end
@@ -2250,9 +2250,11 @@ end
 
 local function RefreshCards(page, f)
     -- The cast bar's example plays the open card's kind of cast, so a colour tried shows on it at once; all in turn with
-    -- none open.
-    local castEx = f == FRAMES.cast and ui.examples.cast
-    if castEx then castEx:Follow(page.open and BarOn(page.open) and page.open.kind or nil) end
+    -- none open, or with another frame's page shown (a review found it kept playing channels there).
+    local castEx = ui.examples.cast
+    if castEx then
+        castEx:Follow(f == FRAMES.cast and page.open and BarOn(page.open) and page.open.kind or nil)
+    end
     for _, c in ipairs(page.cards) do
         local bar = c.bar
         local on = BarOn(bar)

@@ -8,9 +8,9 @@
 # Smooth Animated Bars
 
 Liquid health and power bars for **WoW Forever**: your unit frame, your target's, pet's, focus's and target of
-target's, your party and raid, the Personal Resource Display and nameplates. It's the animated liquid from
-[Smooth Experience Bar](https://www.curseforge.com/wow/addons/smooth-experience-bar), with waves, swirls, bubbles,
-sparkles and lightning.
+target's, your party and raid, the Personal Resource Display, nameplates and your cast bars. It's the animated liquid
+from [Smooth Experience Bar](https://www.curseforge.com/wow/addons/smooth-experience-bar), with waves, swirls,
+bubbles, sparkles and lightning.
 
 Your frames stay the game's own; only the fill changes, unless you make their bars taller. A short setup on your first
 login lets you pick a look, or skip it.

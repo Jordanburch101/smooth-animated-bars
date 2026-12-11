@@ -1,6 +1,6 @@
 -- Our options inside the game's Edit Mode dialog (EditModeSystemSettingsDialog), under its own, for each frame of the
 -- game's we put liquid in: the Player, Target and Focus (each with its target of target), Pet, Party (or Raid, with
--- Raid-Style Party Frames on), Raid Frames and Personal Resource Display (asked for: docs/findings/editor.md,
+-- Raid-Style Party Frames on), Raid Frames, Personal Resource Display and Cast Bar (asked for: docs/findings/editor.md,
 -- "Edit Mode's dialog"). Each frame's panel is built from the editor's own description of that frame (Editor.Frame):
 -- its bars' liquid on or off, their colours (the editor's tiles, in a flyout beside the dialog), their heights where it
 -- has them, its other rows (Grey When Tagged by Others), and More Options.
@@ -352,7 +352,7 @@ local function Section(P, id, y, full, titled)
     end
     for i, bar in ipairs(checks) do
         local col = (i - 1) % 2
-        P.checks[bar.on] = Check(P, bar.on, bar.checkLabel or (bar.label .. " Liquid"), col * W / 2, y)
+        P.checks[bar.on] = Check(P, bar.on, bar.label .. " Liquid", col * W / 2, y)
         if col == 1 or i == #checks then y = y - (ROW + 2) end
     end
     for i, bar in ipairs(f.bars) do

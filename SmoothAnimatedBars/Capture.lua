@@ -23,7 +23,7 @@
 --
 -- /sab capture cast does the same for the player's cast bar (Mainline/CastingBarFrame.xml, CAST_CELLS below): its text
 -- box, background, border and spark at the 208 x 11 bar's sizes, and the game's own fills (a cast, a channel, an
--- interrupt, a finished cast) to match the cast bar's themes against, for capture_art.py --cast.
+-- interrupt, a finished cast, a craft) to match the cast bar's themes against, for capture_art.py --cast.
 
 local _, ns = ...
 

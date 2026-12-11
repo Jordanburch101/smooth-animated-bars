@@ -2,14 +2,16 @@
 
 The liquid in the game's cast bars (`CastBar.lua`): the player's, and the target's and focus's under their frames. Each
 on or off (`castBar`, `targetCastBar`, `focusCastBar`), all three in a colour for each cast type (`castColor`,
-`castChannelColor`, `castInterruptedColor`; Game Colour is the game's gold, green and red: Spellfire, Emerald and
-Crimson in `CastBar.THEMES`, themes of their own made after the game's art (asked for: Nature's leaves and Holy's orange
+`castChannelColor`, `castInterruptedColor`, `castCraftColor`; Game Colour is the game's gold, green, red and blue:
+Spellfire, Emerald, Crimson and Artisan in `CastBar.THEMES`, themes of their own made after the game's art (asked for: Nature's leaves and Holy's orange
 were not the cast bar's), in the Casting group any bar can pick from; Spellfire's gold sampled from the game's fill in
 game), and the effects set on the Casts card (the player's cast bar's own, `spot.effects`). In the editor a
 Cast Bar frame of its own (`FRAMES.cast`): the three on/offs as rows first (`rowsFirst`), then a card for each cast
 type's colour (`noCheck`, on while any cast bar is: `anyOf`), the Casts card carrying the effects and the others only
 their colour (`shared`); an example on the screen between the pet and the Personal Resource Display plays the open
-card's kind of cast (`Preview.CreateCast`). A panel in Edit Mode's Cast Bar dialog (`EditModePanel.lua`) has the same.
+card's kind of cast (`Preview.CreateCast`). A panel in Edit Mode's Cast Bar dialog (`EditModePanel.lua`) has the same
+controls, the colours first and the on/offs after them, as every frame's panel lays out its rows (it does not follow
+`rowsFirst`).
 
 ## Read from Forever's source
 
@@ -68,7 +70,10 @@ One more bar of `Bars.lua`'s (`Bars.AddSpot`), with fields of its own:
   interrupt counts only for the cast going, matched by its GUID as the game's bar matches `castID` (a review found
   another spell pressed mid-cast, failing with its own GUID, turning the bar red while the game's stayed gold); a
   cast met mid-way (a new target, the bar turned on, a `/reload`) takes its GUID from `UnitCastingInfo`'s seventh
-  return. A secret GUID, or none known, counts as the cast's own.
+  return. A secret GUID, or none known, counts as the cast's own. Not yet seen in game: whether a cast's
+  `UNIT_SPELLCAST_STOP` comes before or after its `SUCCEEDED` (the game's bar never handles `SUCCEEDED`; `Dots.lua`
+  and `Heals.lua` allow for the stop first). So both orders work: a success, failure or interrupt still counts for a
+  cast stopped within `CastBar.STOP_GRACE` (half a second).
 - Edit Mode shows the bar with no cast going (`UpdateShownState`, `isInEditMode`), at whatever look the last cast left;
   so the red after an interrupt goes back to gold once the bar has had time to fade (`CastBar.REDO_AFTER`).
 - Its motes and particles: seen in game (2026-12-09), Spellfire's sparks showed far left of a part-full bar, and all at

@@ -113,14 +113,16 @@ local function Present(v) return Secret(v) or v ~= nil end
 local function LookUp(u)
     local okC, channel = pcall(UnitChannelInfo, u.unit)
     local okS, spell, _, _, _, _, _, castID = pcall(UnitCastingInfo, u.unit)
+    -- Crafting only on the player's bar: the target's and focus's hide theirs for a trade skill.
+    local craft = u.unit == "player"
     if okC and Present(channel) then
         u.going, u.guid, u.channel = "channel", nil, true
-        Show(u, Crafting(UnitChannelInfo, u.unit) and "craft" or "channel")
+        Show(u, craft and Crafting(UnitChannelInfo, u.unit) and "craft" or "channel")
     elseif okS and Present(spell) then
         -- Its castID (the seventh return) is the GUID its events carry, as the game's bar keeps it; none, or a
         -- secret one, and its completion is taken as its own.
         u.going, u.guid, u.channel = "cast", castID, false
-        Show(u, Crafting(UnitCastingInfo, u.unit) and "craft" or "cast")
+        Show(u, craft and Crafting(UnitCastingInfo, u.unit) and "craft" or "cast")
     else
         u.going, u.guid, u.channel = nil, nil, false
         Show(u, "cast")
@@ -133,24 +135,39 @@ local function Own(u, guid)
     return Secret(guid) or Secret(u.guid) or u.guid == nil or (guid ~= nil and guid == u.guid)
 end
 
+-- A cast's stop may come just before its success, failure or interrupt (as Dots.lua and Heals.lua allow for): those
+-- still count for a cast stopped this recently (a review found the landing splash lost that way round).
+CastBar.STOP_GRACE = 0.5
+local function Ending(u, guid)
+    if u.going == "cast" then return Own(u, guid) end
+    return u.stoppedAt ~= nil and GetTime() - u.stoppedAt < CastBar.STOP_GRACE and Own(u, guid)
+end
+
+-- Whether a cast starting is crafting: only the player's bar shows a trade skill (the target's and focus's hide
+-- their bar for one), so only the player's takes the look.
+local function CraftLook(u, info)
+    return u.unit == "player" and Crafting(info, u.unit)
+end
+
 local function OnEvent(u, event, _, guid, _, interruptedBy)
     if event == u.change then
+        u.stoppedAt = nil
         LookUp(u)
     elseif event == "UNIT_SPELLCAST_START" then
         -- A crafting cast is a cast all the same (its completion, its build up): only its look differs.
-        u.going, u.guid, u.channel = "cast", guid, false
-        Show(u, Crafting(UnitCastingInfo, u.unit) and "craft" or "cast")
+        u.going, u.guid, u.channel, u.stoppedAt = "cast", guid, false, nil
+        Show(u, CraftLook(u, UnitCastingInfo) and "craft" or "cast")
     elseif event == "UNIT_SPELLCAST_CHANNEL_START" then
-        u.going, u.guid, u.channel = "channel", nil, true
-        Show(u, Crafting(UnitChannelInfo, u.unit) and "craft" or "channel")
+        u.going, u.guid, u.channel, u.stoppedAt = "channel", nil, true, nil
+        Show(u, CraftLook(u, UnitChannelInfo) and "craft" or "channel")
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
         -- A cast's completion (a channel's comes at its stop); an instant spell during it succeeds too.
-        if u.going == "cast" and Own(u, guid) then
-            u.going = nil
+        if Ending(u, guid) then
+            u.going, u.stoppedAt = nil, nil
             Splash(u, CastBar.FINISH)
         end
     elseif event == "UNIT_SPELLCAST_STOP" then
-        if u.going == "cast" and Own(u, guid) then u.going = nil end
+        if u.going == "cast" and Own(u, guid) then u.going, u.stoppedAt = nil, GetTime() end
     elseif event == "UNIT_SPELLCAST_CHANNEL_STOP" then
         if u.going ~= "channel" then return end
         u.going = nil
@@ -162,11 +179,11 @@ local function OnEvent(u, event, _, guid, _, interruptedBy)
         else
             Splash(u, CastBar.FINISH)
         end
-    elseif u.going == "cast" and Own(u, guid) then
+    elseif Ending(u, guid) then
         -- Interrupted, or failed: the game shows both alike, only for the cast going (HandleInterruptOrSpellFailed:
         -- another spell pressed during a cast fails with its own GUID, and the cast goes on; a channel's interrupt
         -- comes at its stop).
-        u.going = nil
+        u.going, u.stoppedAt = nil, nil
         Interrupted(u)
         Splash(u, CastBar.INTERRUPT)
     end
@@ -234,6 +251,6 @@ function CastBar.Listen()
         -- A cast already going on the unit: the player's too (a /reload, or the bar turned on, mid-channel).
         if on and not u.listening then LookUp(u) end
         u.listening = on
-        if not on then u.going, u.guid = nil, nil end
+        if not on then u.going, u.guid, u.stoppedAt = nil, nil, nil end
     end
 end

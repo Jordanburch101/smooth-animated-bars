@@ -83,7 +83,8 @@ local function BuildPage(title)
     about:SetJustifyH("LEFT")
     about:SetWordWrap(true)
     about:SetText("Animated liquid in your health and power bars: your own frame, your target, focus, pet and party, "
-        .. "raid frames, nameplates and the Personal Resource Display, with markers for your DoTs, heals, mana and rage.")
+        .. "raid frames, nameplates and the Personal Resource Display, and in your cast bars, with markers for your "
+        .. "DoTs, heals, mana and rage.")
 
     canvas.open = Button(canvas, "Open Editor", 170, 32, function() ns.Core.OpenEditor() end)
     canvas.open:SetPoint("TOPLEFT", about, "BOTTOMLEFT", 0, -22)
