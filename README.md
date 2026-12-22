@@ -84,7 +84,8 @@ Immolation Trap in English only. While DoesItDie is loaded, this marker stays of
 
 Turn them on in the setup or under Nameplates in the editor. Enemy and friendly nameplates are separate settings.
 
-- **Enemy nameplates** take the nameplate's colour (red, or yellow for neutral) or your target's. Up to 15 at once.
+- **Enemy nameplates** take the nameplate's colour (red, or yellow for neutral) or your target's. Up to 15 at once, your
+  target always among them.
 - **Friendly nameplates** have their own colour: the nameplate's, any theme, or Class Color for players. Up to 10 at
   once, counted apart from enemies. In dungeons they keep the game's bar, as the game hides them from addons.
 - **Your DoTs on nameplates:** every mob with your DoTs shows them, even after you change target, with a skull beside

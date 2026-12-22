@@ -11,6 +11,8 @@ Sections are `### New` and `### Fixed`; skip one that would be empty.
   Group under Raid in the editor.
 - Nameplates can do the same when a crowd is on screen, all but your
   target's: set Most on Screen under Nameplates.
+- In a crowd, your target's nameplate is always one of the 15 that get the
+  liquid.
 
 ## 1.17.0
 

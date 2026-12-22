@@ -137,8 +137,8 @@ local FRAMES = {
                    label = "Interrupted", noCheck = true, shared = true, anyOf = CAST_KEYS,
                    colourLabel = "Interrupted", colourTitle = "Interrupted Colour" },
              } },
-    plates = { label = "Nameplates", desc = "Nameplates' health bars: the first 15 enemies in a crowd, and up "
-                   .. "to 10 friends. Friendly nameplates in dungeons are locked to addons.",
+    plates = { label = "Nameplates", desc = "Nameplates' health bars: up to 15 enemies and 10 friends in a "
+                   .. "crowd, your target always among them. Friendly nameplates in dungeons are locked to addons.",
                mobs = "PlatesUseClass",
                bars = {
                    { on = "plateHealth", color = "plateHealthColor", frame = "plate", kind = "health",

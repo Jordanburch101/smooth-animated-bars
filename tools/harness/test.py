@@ -6225,6 +6225,38 @@ live = np.eval("""(function()
     return n
 end)()""")
 check(live == 15, f"a crowd of 26 enemies: the liquid on 15 of them, the rest keep the game's fill ({live})")
+# The target always has a place among the 15, taken from a mob without the player's DoTs.
+np.execute("""
+    function __has(token) return select(2, __liquid(__plates[token].UnitFrame.HealthBarsContainer.healthBar)) > 0 end
+    function __having()
+        local n = 0
+        for token, base in pairs(__plates) do if base.UnitFrame and __has(token) then n = n + 1 end end
+        return n
+    end
+    __dotsUnit, __spared = __ns.Dots.Unit, nil
+    __ns.Dots.Unit = function(token) return token ~= __spared and 5 or 0 end
+    __without = {}
+    for i = 7, 30 do
+        local token = 'nameplate' .. i
+        if __has(token) then __spared = __spared or token else __without[#__without + 1] = token end
+    end
+    __target = __units[__without[1]]; __fire('PLAYER_TARGET_CHANGED')""")
+run(np, 0.1)
+check(np.eval("__has(__without[1])") and np.eval("__having()") == 15 and not np.eval("__has(__spared)"),
+      "a target past the first 15: its nameplate takes the place of one without your DoTs, still 15")
+np.execute("__ns.Dots.Unit = function() return 5 end; __target = __units[__without[2]]; __fire('PLAYER_TARGET_CHANGED')")
+run(np, 0.1)
+check(np.eval("__has(__without[2])") and np.eval("__having()") == 15, "the next target too, with your DoTs on every other")
+np.execute("""__ns.Dots.Unit = __dotsUnit
+    __target = { reaction = 2 }; __fire('PLAYER_TARGET_CHANGED'); __showPlate('nameplate31', __target, { late = true })""")
+run(np, 0.1)
+check(np.eval("__has('nameplate31')") and np.eval("__having()") == 15, "and a target whose nameplate shows only then")
+np.execute("__target = nil; __fire('PLAYER_TARGET_CHANGED'); __hidePlate('nameplate31')")
+run(np, 0.1)
+if not np.eval("__has('nameplate6')"):  # the checks below hide a plate that has it
+    np.execute("__target = __units.nameplate6; __fire('PLAYER_TARGET_CHANGED')")
+    run(np, 0.1)
+    np.execute("__target = nil; __fire('PLAYER_TARGET_CHANGED')")
 np.execute("__hidePlate('nameplate6')")
 run(np, 0.1)
 live2 = np.eval("""(function()

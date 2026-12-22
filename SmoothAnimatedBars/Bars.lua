@@ -2327,6 +2327,24 @@ local function AttachPlate(token)
     return true
 end
 
+-- The target's plate still waiting with its side full (MAX_PLATES, MAX_FRIENDLY): it takes the place of another, one
+-- without the player's DoTs if there is one, which waits in its turn.
+function Bars.crowd.MakeRoom()
+    local target = Bars.crowd.Target()
+    if not (target and pending[target] and PlateBar(target)) then return end
+    local side, out = Side(target), nil
+    for token, b in pairs(plateOf) do
+        if b.side == side then
+            out = token
+            if not (ns.Dots.Unit(token) > 0) then break end
+        end
+    end
+    if not out then return end
+    DetachPlate(out)
+    pending[out] = GetTime()
+    if AttachPlate(target) then pending[target] = nil end
+end
+
 -- New plates wait here for their unit frame (the game may set it up after our event) or for a free slot.
 local function TryPending()
     local now = GetTime()
@@ -2337,6 +2355,7 @@ local function TryPending()
             pending[token] = nil -- no unit frame came: a forbidden plate, or gone again
         end
     end
+    if next(pending) then Bars.crowd.MakeRoom() end -- not in the loop: it adds to pending
 end
 
 -- Every plate showing now, for turning the setting on mid-session.

@@ -133,6 +133,9 @@ not in it) on each new plate and four times a second. They go at once, and come 
 limit for two seconds, in combat too, as mobs come and go. Other addons' plates do not go by it. Tried in game and
 reported to look good.
 
+The target's plate also gets a place when its side is full (`MAX_PLATES`, `MAX_FRIENDLY`; asked for): it takes another
+plate's, one without the player's DoTs if there is one (`Bars.crowd.MakeRoom`). Not yet seen in game.
+
 ## Personal Resource Display
 
 *Where:* `Bars.lua`, the `prd` spots, `prdHealth`/`prdPower`
