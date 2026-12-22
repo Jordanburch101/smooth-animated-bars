@@ -90,6 +90,8 @@ Turn them on in the setup or under Nameplates in the editor. Enemy and friendly 
 - **Your DoTs on nameplates:** every mob with your DoTs shows them, even after you change target, with a skull beside
   its plate when they will kill it (Kill Icon on Nameplates).
 - **Health numbers** turned on in the game's nameplate settings show over the liquid.
+- **Most on Screen** turns them off in a crowd: set it to 15, and with 16 or more nameplates on screen, friends' and
+  enemies', all but your target's get the game's bars back until it thins out. Any number to start with.
 - **Threat colours** (Combat tab, off to start with): each enemy's health in your colour for how its threat stands
   with you. As a tank: Safe while you hold it, Warning when someone is about to pull it off you, Danger once it is on
   someone else. Otherwise: Safe while it is not on you, Warning when you are about to pull it, Danger once you have.
@@ -122,6 +124,8 @@ Turn them on in the setup, or Health and Power under Raid in the editor.
   options), and power its power type's colour. Or pick any theme.
 - **Offline members** get the game's grey bar back.
 - **Big raids** update less often, to stay light.
+- **Largest Group** turns them off in a big raid: set it to 15, and a group of 16 or more gets the game's bars back.
+  Any size to start with.
 
 ## Personal Resource Display
 

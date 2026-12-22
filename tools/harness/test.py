@@ -402,14 +402,14 @@ OPTION_KEYS = ["playerHealth", "healthColor", "playerPower", "powerColor", "targ
                "targetPower", "targetPowerColor", "mobClassColor", "petHealth", "petHealthColor", "petPower",
                "petPowerColor", "focusHealth", "focusHealthColor", "focusPower", "focusPowerColor", "totHealth",
                "totHealthColor", "totPower", "totPowerColor", "partyHealth", "partyHealthColor", "partyPower",
-               "partyPowerColor", "raidHealth", "raidHealthColor", "raidPower", "raidPowerColor", "prdHealth",
+               "partyPowerColor", "raidHealth", "raidHealthColor", "raidPower", "raidPowerColor", "raidMaxSize", "prdHealth",
                "prdHealthColor", "prdPower", "prdPowerColor", "plateHealth", "plateHealthColor", "plateFriendly",
                "plateFriendlyColor", "plateTapped", "targetTapped", "plateThreat", "targetThreat", "threatRole",
                "threatSafeColor", "threatWarnColor", "threatDangerColor", "shieldColor", "healHolyColor",
                "healNatureColor", "healBandageColor", "healFoodColor", "healDrinkColor", "healOthersColor",
                "dotPhysicalColor", "dotHolyColor", "dotFireColor", "dotNatureColor", "dotFrostColor", "dotShadowColor",
                "dotArcaneColor", "dotKillIconAnchor", "dotKillIconX", "dotKillIconY", "plateKillIconAnchor",
-               "plateKillIconX", "plateKillIconY", "plateDots", "plateKillIcon", "waves", "swirl", "bubbles", "sparkles", "ambient",
+               "plateKillIconX", "plateKillIconY", "plateDots", "plateKillIcon", "plateMaxCount", "waves", "swirl", "bubbles", "sparkles", "ambient",
                "lightning", "animationSpeed", "waveIntensity", "animationFps", "dots", "dotKillIcon", "heals", "shield", "weakenedSoul", "manaBuild", "rageFury", "externalBars", "externalColors",
                "playerHealthHeight", "playerPowerHeight", "targetHealthHeight", "targetPowerHeight",
                "focusHealthHeight", "focusPowerHeight", "petHealthHeight", "petPowerHeight", "totHealthHeight",
@@ -1392,6 +1392,61 @@ check(all(rf.eval(f"(select(2, __liquid({b})))") == 0 and rf.eval(f"{b}.fill.alp
 check(rf.eval("(select(2, __liquid(CompactRaidFrame2.powerBar)))") > 0
       and rf.eval("(select(2, __liquid(CompactRaidGroup1Member1.powerBar)))") > 0,
       "and power keeps its liquid with health off, on frames made later too")
+# Largest Group (raidMaxSize): in a group with more players the raid frames are the game's, looked at each second.
+rf.execute("__settings.raidHealth:SetValue(true); __groupSize = 25")
+run(rf, 1.2)
+LIQUID = "(select(2, __liquid({})))"
+def raid_on(bars): return all(rf.eval(LIQUID.format(b)) > 0 and rf.eval(f"{b}.fill.alpha") == 0 for b in bars)
+def raid_off(bars): return all(rf.eval(LIQUID.format(b)) == 0 and rf.eval(f"{b}.fill.alpha") == 1 for b in bars)
+check(raid_on(RAID + POWER), "Largest Group at Any size to start with: a raid of 25 keeps the liquid")
+rf.execute("__settings.raidMaxSize:SetValue(15)")
+run(rf, 0.2)
+check(raid_off(RAID + POWER), "set to 15 in a raid of 25: the game's health and power bars back at once")
+rf.execute("__units.raid4 = { isOtherPlayer = true, class = 'PRIEST' }; __raidFrame('CompactRaidGroup8Member1', 'raid4')")
+run(rf, 1.2)
+check(rf.eval("__ns.Bars.Liquid(CompactRaidGroup8Member1.healthBar)") is None,
+      "and no liquid built on a frame the game makes meanwhile")
+rf.execute("__groupSize = 15")
+run(rf, 1.2)
+check(raid_on(RAID + POWER + ["CompactRaidGroup8Member1.healthBar"]),
+      "down to 15: the liquid again within a second, on the new frame too")
+rf.execute("""__combat = true; __groupSize = 16
+    __apply, __applied = __ns.Bars.Apply, 0
+    __ns.Bars.Apply = function(...) __applied = __applied + 1; return __apply(...) end""")
+run(rf, 1.2)
+rf.execute("__ns.Bars.Apply = __apply")
+check(raid_off(RAID + POWER) and rf.eval("__applied") == 0,
+      "a sixteenth joins in combat: the game's bars, and nothing is built in the fight (Bars.Apply)")
+rf.execute("__groupSize = 15")
+run(rf, 1.2)
+still = raid_off(RAID + POWER)
+rf.execute("__combat = false")
+run(rf, 1.2)
+check(still and raid_on(RAID + POWER), "one leaves in combat: the liquid comes back once it is over")
+rf.execute("__groupSize = __secret()")
+run(rf, 1.2)
+check(raid_on(RAID + POWER) and not any("Error" in m for m in chat(rf)), "a size kept secret is not too big, and no error")
+# The raid frames the only liquids there are: the driver keeps looking while they are off.
+rf.execute("""for _, k in ipairs({ 'player', 'target', 'pet', 'focus', 'tot', 'party', 'prd' }) do
+        __settings[k .. 'Health']:SetValue(false); __settings[k .. 'Power']:SetValue(false)
+    end
+    for _, k in ipairs({ 'castBar', 'targetCastBar', 'focusCastBar' }) do __settings[k]:SetValue(false) end
+    __groupSize = 40""")
+run(rf, 1.2)
+alone = raid_off(RAID + POWER)
+rf.execute("__groupSize = 10")
+run(rf, 1.2)
+check(alone and raid_on(RAID + POWER), "with every other bar off too: off in a raid of 40, and back in one of 10")
+rf.execute("__groupSize = 40; __ns.Editor.Open('raid')")
+run(rf, 1.2)
+RP = "__ns.Editor.State().ui.pages.raid.sliders.raidMaxSize"
+check(rf.eval(RP + ".value.text") == "15 players"
+      and rf.eval("__ns.Editor.State().ui.examples.raid.members[1].health.state.live"),
+      "the Raid page's slider says 15 players, and its example keeps the liquid in a raid of 40")
+rf.execute(RP + ".slider:SetValue(40)")
+run(rf, 0.2)
+check(rf.eval(RP + ".value.text") == "Any size" and raid_on(RAID + POWER), "slid to the end: Any size, the liquid back")
+rf.execute("__ns.Editor.Close()")
 # The heal marker on raid-style frames: a raid-style party, the player's own frame first, then two members.
 rh = session()
 rh.execute("""
@@ -6271,6 +6326,143 @@ check(np.eval("""(function()
     return true
 end)()"""), "turned off: every plate has the game's fill again")
 check(np.eval("(select(2, __liquid(PlayerFrame.healthbar)))") > 0, "and the unit frames keep theirs")
+# Most on Screen (plateMaxCount): more nameplates than that, friends' and enemies' together, and all are the game's.
+ng = session("{ setupDone = true, plateHealth = true, plateFriendly = true, plateDots = true }")
+ng.execute("""
+    __spells[172] = { 'Corruption', 'Corrupts the target, causing 90 Shadow damage over 18 sec.' }
+    BOAR = { guid = 'Creature-0-1-2-3-299-0001', name = 'Mottled Boar', reaction = 2 }
+    __target = BOAR
+    __showPlate('nameplate1', BOAR)
+    __showPlate('nameplate2', { friendly = true, reaction = 5 })
+    for i = 3, 8 do __showPlate('nameplate' .. i, { reaction = 2 }) end
+    __showPlate('nameplate30', { friendly = true, reaction = 5 }, { forbidden = true })
+    function __pbar(token) return __plates[token].UnitFrame.HealthBarsContainer.healthBar end
+    -- How many of the plates have the liquid, and how many the game's fill.
+    function __count()
+        local on, off = 0, 0
+        for token, base in pairs(__plates) do
+            if not base.forbidden then
+                local bar = __pbar(token)
+                local shown = select(2, __liquid(bar)) > 0
+                if shown and bar.fill.alpha == 0 then on = on + 1 end
+                if not shown and bar.fill.alpha == 1 then off = off + 1 end
+            end
+        end
+        return on .. ' ' .. off
+    end
+    function __pm() return (select(3, __ns.Marker.State()))[__pbar('nameplate1')] end
+    __fire('PLAYER_TARGET_CHANGED')""")
+run(ng, 0.3)
+ng.execute("""__fire('UNIT_SPELLCAST_SENT', 'player', 'Mottled Boar', 'c1', 172)
+    __fire('UNIT_SPELLCAST_SUCCEEDED', 'player', 'c1', 172)""")
+run(ng, 1.2)
+dotted = ng.eval("__pm() ~= nil and __pm().clip.shown")
+ng.execute("__target = nil; __fire('PLAYER_TARGET_CHANGED')")  # no target: the crowd by itself first
+check(ng.eval("__count()") == "8 0" and dotted, "Most on Screen at Any number to start with: all eight, and the DoTs")
+ng.execute("__settings.plateMaxCount:SetValue(8)")
+run(ng, 0.5)
+check(ng.eval("__count()") == "8 0", "set to 8 with eight on screen: they keep it, a forbidden one not counted")
+ng.execute("__combat = true; __showPlate('nameplate9', { reaction = 2 })")
+check(ng.eval("__count()") == "0 9" and ng.eval("__ns.Bars.Liquid(__pbar('nameplate9'))") is None,
+      "a ninth: every nameplate is the game's at once, in combat too, and the ninth never gets a liquid")
+run(ng, 0.5)
+check(not ng.eval("__pm().clip.shown"), "with no DoT marker")
+check(ng.eval("(select(2, __liquid(PlayerFrame.healthbar)))") > 0, "the unit frames keep theirs")
+ng.execute("__hidePlate('nameplate9')")
+run(ng, 1.2)
+held = ng.eval("__count()")
+ng.execute("__showPlate('nameplate9', { reaction = 2 })")
+run(ng, 1)
+ng.execute("__hidePlate('nameplate9')")
+run(ng, 1.2)
+again = ng.eval("__count()")
+run(ng, 1.5)
+check(held == "0 8" and again == "0 8" and ng.eval("__count()") == "8 0" and ng.eval("__pm().clip.shown"),
+      "back to eight: the liquid and the DoTs once it has stayed there two seconds, a ninth in between starting them "
+      f"over, still in combat ({held}, {again}, {ng.eval('__count()')})")
+ng.execute("__settings.plateMaxCount:SetValue(6)")
+fewer = ng.eval("__count()")
+ng.execute("__settings.plateMaxCount:SetValue(10)")
+run(ng, 0.2)
+check(fewer == "0 8" and ng.eval("__count()") == "8 0", "the slider moved: off and on again at once")
+# The target's nameplate keeps the liquid in a crowd.
+ng.execute("function __target_(u) __target = u; __fire('PLAYER_TARGET_CHANGED') end; __target_(BOAR)")
+run(ng, 0.3)
+ng.execute("__settings.plateMaxCount:SetValue(6)")
+run(ng, 0.5)
+ONLY = """(function(token)
+    for t, base in pairs(__plates) do
+        if not base.forbidden and (select(2, __liquid(__pbar(t))) > 0) ~= (t == token) then return false end
+    end
+    return __count() == (token and '1 7' or '0 8')
+end)"""
+check(ng.eval(ONLY + "('nameplate1')") and ng.eval("__pm().clip.shown"),
+      "too many on screen: your target's nameplate alone keeps the liquid, and its DoTs")
+ng.execute("__target_(__units.nameplate5)")
+run(ng, 0.05)
+now = ng.eval(ONLY + "('nameplate5')")
+run(ng, 0.5)
+check(now and ng.eval(ONLY + "('nameplate5')") and not ng.eval("__pm().clip.shown"),
+      "another target: the liquid moves to its nameplate at once, in combat too")
+ng.execute("__target_(__units.nameplate2)")
+run(ng, 0.05)
+friend = ng.eval(ONLY + "('nameplate2')")
+ng.execute("__settings.plateFriendly:SetValue(false)")
+off = ng.eval(ONLY + "(nil)")
+ng.execute("__settings.plateFriendly:SetValue(true); __target_({ name = 'Far Away', reaction = 2 })")
+check(friend and off and ng.eval(ONLY + "(nil)"),
+      "a friend's too, but not with friendly nameplates off; a target with no nameplate: none")
+ng.execute("__late = { reaction = 2 }; __target_(__late); __hidePlate('nameplate8'); __showPlate('nameplate8', __late, { late = true })")
+run(ng, 0.4)
+check(ng.eval(ONLY + "('nameplate8')"), "a target whose nameplate comes into view after: it takes the liquid")
+# A target whose nameplate cannot take the liquid is not tried again at every count.
+ng.execute("""__settings.plateFriendly:SetValue(false); __target_(__units.nameplate2)
+    __list, __lists = C_NamePlate.GetNamePlates, 0
+    C_NamePlate.GetNamePlates = function() __lists = __lists + 1; return __list() end""")
+run(ng, 1)
+ng.execute("C_NamePlate.GetNamePlates = __list; __settings.plateFriendly:SetValue(true)")
+check(ng.eval("__lists") <= 5, f"a friend with friendly nameplates off: only the count itself ({ng.eval('__lists')} a second)")
+ng.execute("""__target_(__units.nameplate3); __chat = {}
+    __broken = __ns.Bars.Liquid(__pbar('nameplate3'))
+    __broken.Update = function() error('broken on purpose') end""")
+run(ng, 2)
+said = sum("broken on purpose" in m for m in chat(ng))
+check(said == 1 and ng.eval(ONLY + "(nil)"), f"one that fails: the game's bar, said once ({said})")
+ng.execute("__broken.Update = nil; __chat = {}; SlashCmdList.SMOOTHANIMATEDBARS('perf')")
+check(ng.eval("SmoothAnimatedBarsDB.perfLog[#SmoothAnimatedBarsDB.perfLog].platesOn") is True,
+      "/sab perf says nameplates are on in a crowd")
+ng.execute("__target_(nil)")
+none = ng.eval(ONLY + "(nil)")
+ng.execute("__target_(BOAR); __settings.plateMaxCount:SetValue(10)")
+run(ng, 0.3)
+check(none and ng.eval("__count()") == "8 0", "no target: none; few enough again: all of them")
+ng.execute("__target_(nil)")
+# Friends count with their liquid off too, and the nameplates may be the only liquids there are.
+ng.execute("""__settings.plateFriendly:SetValue(false)
+    for _, k in ipairs({ 'player', 'target', 'pet', 'focus', 'tot', 'party', 'prd' }) do
+        __settings[k .. 'Health']:SetValue(false); __settings[k .. 'Power']:SetValue(false)
+    end
+    for _, k in ipairs({ 'castBar', 'targetCastBar', 'focusCastBar' }) do __settings[k]:SetValue(false) end
+    for i = 10, 12 do __showPlate('nameplate' .. i, { friendly = true, reaction = 5 }) end""")
+run(ng, 0.5)
+alone = ng.eval("__count()")
+ng.execute("__hidePlate('nameplate12')")
+run(ng, 2.6)
+check(alone == "0 11" and ng.eval("__count()") == "7 3", f"with every other bar off, and friends counted: {alone}, then 7 3")
+ng.execute("__showPlate('nameplate12', { friendly = true, reaction = 5 }); __target_(__units.nameplate3)")
+run(ng, 0.2)
+check(ng.eval("__count()") == "1 10", "and a new target is still seen")
+ng.execute("__target_(nil); __hidePlate('nameplate12')")
+ng.execute("__settings.plateMaxCount:SetValue(5); __ns.Editor.Open('plates')")
+run(ng, 1.2)
+NPAGE = "__ns.Editor.State().ui.pages.plates.sliders.plateMaxCount"
+check(ng.eval(NPAGE + ".value.text") == "5 nameplates" and ng.eval("__count()") == "0 10"
+      and ng.eval("(select(2, __liquid(__ns.Editor.State().ui.examples.plates.plates[1])))") > 0,
+      "the Nameplates page's slider says 5 nameplates, and its examples keep the liquid with ten on screen")
+ng.execute(NPAGE + ".slider:SetValue(40)")
+run(ng, 0.2)
+check(ng.eval(NPAGE + ".value.text") == "Any number" and ng.eval("__count()") == "7 3", "slid to the end: Any number")
+check(not any("Error" in m for m in chat(ng)), "no errors")
 np.execute("SlashCmdList.SMOOTHANIMATEDBARS('off')")
 run(np, 0.2)
 check(np.eval("__ns.Core.db.plateHealth") is False, "/sab off leaves the plate setting as it was")
@@ -8120,7 +8312,7 @@ FRAME_CASES = [("PlayerFrame", "player", "playerHealth,playerPower", 2, 2),
                ("FocusFrame", "focus", "focusHealth,focusPower,totHealth,totPower", 4, 2),
                ("PetFrame", "pet", "petHealth,petPower", 2, 2),
                ("PartyFrame", "party", "partyHealth,partyPower", 2, 2),
-               ("CompactRaidFrameContainer", "raid", "raidHealth,raidPower", 2, 0),
+               ("CompactRaidFrameContainer", "raid", "raidHealth,raidPower", 2, 1),
                ("PersonalResourceDisplayFrame", "prd", "prdHealth,prdPower", 2, 0),
                ("PlayerCastingBarFrame", "cast", "", 4, 1)]
 for gf, fid, keys, swatches, sliders in FRAME_CASES:
@@ -8131,7 +8323,7 @@ for gf, fid, keys, swatches, sliders in FRAME_CASES:
           and em.eval(f"__P('{fid}').frame:GetParent() == __dlg and __clean(__P('{fid}').frame)")
           and got == ",".join(sorted(keys.split(","))) and em.eval(f"#__P('{fid}').swatches") == swatches
           and em.eval(f"#__P('{fid}').sliders") == sliders)
-    check(ok, f"{gf}: its panel alone in the box ({got}, {swatches} colours, {sliders} heights), "
+    check(ok, f"{gf}: its panel alone in the box ({got}, {swatches} colours, {sliders} sliders), "
               "with none of the fields the game's layout reads")
 check(em.eval("__changed(__before, __keys(__dlg))") == "", "nothing written on the dialog")
 check(em.eval("__P('focus').frame:GetHeight()") == em.eval("__P('target').frame:GetHeight()") - 32
@@ -8140,6 +8332,12 @@ check(em.eval("__P('focus').frame:GetHeight()") == em.eval("__P('target').frame:
 check(em.eval("__P('player').frame:GetHeight()") < em.eval("__P('target').frame:GetHeight()")
       and em.eval("__P('raid').frame:GetHeight()") < em.eval("__P('player').frame:GetHeight()"),
       "each panel as tall as its own options (Target's with its targets of target, Raid's without heights)")
+em.execute("__dlg:AttachToSystemFrame(CompactRaidFrameContainer); __rs = __P('raid').sliders[1]")
+any_size = em.eval("__rs.value.text")
+em.execute("__rs.slider:SetValue(15)")
+check(any_size == "Any" and em.eval("__rs.value.text") == "15" and em.eval("__ns.Core.db.raidMaxSize") == 15,
+      "Raid's Largest Group: Any at the end, else the number, saved")
+em.execute("__settings.raidMaxSize:SetValue(40)")
 em.execute("__raidStyle = true; __dlg:AttachToSystemFrame(PartyFrame)")
 check(em.eval("__ns.EditMode.State().current") == "raid" and em.eval("__laidIds()") == "raid",
       "Party Frames with Raid-Style Party Frames on: the Raid options, as our raid settings colour them")

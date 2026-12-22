@@ -105,6 +105,9 @@ local function Snap(spec, v)
     return math.max(spec.min, math.min(spec.max, math.floor(v + 0.5)))
 end
 
+-- A slider's value as shown: the number, unless its spec says (short).
+local function ValueText(spec, v) return spec.short and spec.short(v) or tostring(v) end
+
 -- A 1 px outline round a frame, its edges returned to recolour.
 local function Outline(f)
     local edges = {}
@@ -237,7 +240,7 @@ function EditMode.Refresh()
         s.refreshing = true
         if s.slider then s.slider:SetValue(v) end
         s.refreshing = false
-        s.value:SetText(tostring(v))
+        s.value:SetText(ValueText(s.spec, v))
     end
     for _, w in ipairs(P.swatches) do
         -- What the bar keeps (another frame's colour it follows), named as its setting is; not a colour being tried,
@@ -285,7 +288,7 @@ local function Slider(P, spec, y)
         s.refreshing = false
         slider:RegisterCallback(MinimalSliderWithSteppersMixin.Event.OnValueChanged, function(_, v)
             v = Snap(spec, v)
-            s.value:SetText(tostring(v))
+            s.value:SetText(ValueText(spec, v))
             if not s.refreshing and v ~= tonumber(Get(spec.key)) then ns.Core.SetSetting(spec.key, v) end
         end, s)
         s.slider = slider

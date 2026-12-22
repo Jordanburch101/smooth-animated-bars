@@ -125,6 +125,14 @@ with the unit frames' events, not only the plates'). No unit events come for a t
 on the next `UNIT_TARGET`. Not yet seen in game: whether `UnitIsTapDenied` or `UnitPlayerControlled` come back secret on
 Forever, and whether `UNIT_FACTION` fires at the tag.
 
+Most on Screen (`plateMaxCount`, asked for; 40 is any number): with more nameplates than it, friends' and enemies'
+together whichever have the liquid, every plate but the target's has the game's fill and the DoT marker goes with its
+liquid (`Bars.crowd`). The target's plate is asked for (`GetNamePlateForUnit("target")`, which DoesItDie uses on
+Forever), not matched with `UnitIsUnit`, and moves on `PLAYER_TARGET_CHANGED`. Counted from `C_NamePlate.GetNamePlates` (not secret in Forever's API documentation; forbidden plates are
+not in it) on each new plate and four times a second. They go at once, and come back once the number has been within the
+limit for two seconds, in combat too, as mobs come and go. Other addons' plates do not go by it. Tried in game and
+reported to look good.
+
 ## Personal Resource Display
 
 *Where:* `Bars.lua`, the `prd` spots, `prdHealth`/`prdPower`

@@ -1655,6 +1655,9 @@ end
 -- mob's target ("nameplate1target") when its entry has onMember set (it is attacking someone of the group).
 __inGroup = false
 function IsInGroup() return __inGroup or __inRaid end
+-- How many are in the group, the player counted; 0 alone. __groupSize: a number, or a secret one.
+__groupSize = 0
+function GetNumGroupMembers() return __groupSize end
 function UnitInParty(unit)
     assert(type(unit) == "string", "UnitInParty(unit)")
     if unit == "player" then return IsInGroup() end
@@ -2001,6 +2004,11 @@ end
 C_NamePlate = {
     GetNamePlateForUnit = function(token)
         assert(type(token) == "string", "GetNamePlateForUnit needs a unit token")
+        if token == "target" then -- the plate showing the target's unit, if it has one
+            for t in pairs(__plates) do
+                if __target ~= nil and __units[t] == __target then token = t end
+            end
+        end
         local base = __plates[token]
         if base and not base.forbidden then return base end
     end,

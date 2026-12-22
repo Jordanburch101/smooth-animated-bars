@@ -75,5 +75,12 @@ proven). Bars built while alone had 6 slices (built at height 1) and now have th
 the heal marker's on it (`HealMarker.DebugBar`), and the player's own frames in chat as well; two reports a few seconds
 apart show whether its clock still moves.
 
+Largest Group (`raidMaxSize`, asked for; 40 is any size): in a group with more players than it the raid spots are not
+wanted and none are built (`Bars.raid.TooBig`), health and power, raid-style party included. The size is looked at each
+second (`Bars.raid.Look`), not on `GROUP_ROSTER_UPDATE`, which is only listened for while a bar is live. They go off in
+combat too, and come back only out of it, where new ones are built. `GetNumGroupMembers` reads plainly in a party and
+alone (seen in `/sab raid` reports: 2 and 0); in a raid it is not yet seen, and a secret count leaves the liquid on.
+Tried in game and reported to look good; which group sizes it was tried in was not noted.
+
 Not yet seen in game: the dispel overlay (not among the button's textures), heal prediction and aggro over the liquid, a
 secret class's tint, a full raid's frames and its cost.

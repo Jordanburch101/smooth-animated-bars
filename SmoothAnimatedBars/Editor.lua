@@ -97,7 +97,12 @@ local FRAMES = {
     raid = { label = "Raid", desc = "The raid frames, and the party's in raid style. The game's names, icons, "
                  .. "heal prediction and shields stay on top. Game Colour takes the raid frames' own colours.",
              same = "Same as Party", whose = "your party's",
-             bars = TwoBars("raid", "raid", "raidHealthColor", "raidPowerColor") },
+             bars = TwoBars("raid", "raid", "raidHealthColor", "raidPowerColor"),
+             -- short: the value in the Edit Mode dialog's narrower row (EditModePanel.lua).
+             sliders = { { key = "raidMaxSize", label = "Largest Group", min = 5, max = ns.Bars.raid.ANY_SIZE,
+                           desc = "In a group with more players than this, the raid frames go back to the game's bars.",
+                           text = function(v) return v >= ns.Bars.raid.ANY_SIZE and "Any size" or (v .. " players") end,
+                           short = function(v) return v >= ns.Bars.raid.ANY_SIZE and "Any" or tostring(v) end } } },
     prd = { label = "Personal Resource", desc = "The extra bars the game shows with its Personal Resource Display "
                 .. "option on, placed with Edit Mode, with a druid's mana under them in a form.",
             same = "Same as Yours", whose = "your", bars = TwoBars("prd", "prd", "prdHealthColor", "prdPowerColor") },
@@ -155,7 +160,13 @@ local FRAMES = {
                      -- Placed under this row while it is on (row.place, set below), and on Combat's DoT Marker card;
                      -- put back with it here (Defaults).
                      also = { "plateKillIconAnchor", "plateKillIconX", "plateKillIconY" } },
-               } },
+               },
+               sliders = { { key = "plateMaxCount", label = "Most on Screen", min = 5, max = ns.Bars.crowd.ANY,
+                             desc = "With more nameplates than this on screen, friends' and enemies', all but your "
+                                 .. "target's go back to the game's bars.",
+                             text = function(v)
+                                 return v >= ns.Bars.crowd.ANY and "Any number" or (v .. " nameplates")
+                             end } } },
 }
 
 -- The effects that are amounts (Core.EFFECT_LEVELS), as sliders in steps of 5%: on the Effects tab, and in a bar's

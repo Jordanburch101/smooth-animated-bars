@@ -58,6 +58,20 @@ Bars.raid = {
     -- a raid's dozens keep to the party's rate and below, as their cost grows with their number.
     RATES = { { 10, 30, 0.4 }, { 20, 20, 1.2 }, { math.huge, 15, 1.2 } },
     shown = 0,                       -- raid liquids showing, as last counted
+    ANY_SIZE = 40,                   -- the raidMaxSize setting's most: a full raid, so never too big
+    tooBig = false,                  -- whether the group is over raidMaxSize, as Bars.Apply last found it
+}
+
+-- Most on Screen (plateMaxCount): with more nameplates than that showing, every one but the target's is the game's
+-- (Bars.crowd.Look).
+Bars.crowd = {
+    ANY = 40,          -- the setting's most: any number
+    over = false,      -- whether there are too many now
+    limited = false,   -- whether a limit is set and the nameplates are switched on
+    LOOK_EVERY = 0.25, -- seconds between counts
+    lookIn = 0,
+    HOLD = 2,          -- how long the number must be back within the limit before the liquid returns: mobs come and go
+    calm = 0,          -- how long it has been
 }
 
 -- The update rate and stir interval for raid liquids now.
@@ -345,6 +359,7 @@ end
 -- Whether a spot is switched on.
 local function Wanted(spot)
     if spot.want then return spot.want() and true or false end -- a spot of another file's (Bars.AddSpot)
+    if spot.raid and Bars.raid.tooBig then return false end
     return ns.Core.Get(spot.key) and true or false
 end
 
@@ -2185,8 +2200,36 @@ end
 --------------------------------------------------------------------------------
 
 -- Enemy plates (plateHealth) and friendly ones (plateFriendly), each switched on by itself.
-local function PlatesWanted()
+function Bars.crowd.PlatesOn()
     return (ns.Core.Get("plateHealth") or ns.Core.Get("plateFriendly")) and true or false
+end
+
+-- Whether they are on and not too many (Bars.crowd).
+local function PlatesWanted()
+    return not Bars.crowd.over and Bars.crowd.PlatesOn()
+end
+
+-- Whether more nameplates show than the setting allows: friends and enemies, all but the forbidden ones, which the
+-- game leaves out of its list.
+function Bars.crowd.TooMany()
+    local most = tonumber(ns.Core.Get("plateMaxCount")) or Bars.crowd.ANY
+    if most >= Bars.crowd.ANY or not (C_NamePlate and C_NamePlate.GetNamePlates) then return false end
+    local ok, list = pcall(C_NamePlate.GetNamePlates)
+    return ok and type(list) == "table" and #list > most
+end
+
+-- The nameplate token of the target's plate, or nil: asked for its plate, not whether a plate's unit is the target,
+-- which the client can keep secret.
+function Bars.crowd.Target()
+    if not (C_NamePlate and C_NamePlate.GetNamePlateForUnit) then return nil end
+    local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, "target")
+    local token = ok and type(plate) == "table" and plate.unitToken
+    return type(token) == "string" and not Secret(token) and token or nil
+end
+
+-- Whether a nameplate may have the liquid now: any while they are few enough, only the target's while they are not.
+function Bars.crowd.Allows(token)
+    return Bars.crowd.PlatesOn() and (not Bars.crowd.over or token == Bars.crowd.Target())
 end
 
 local function Count(t)
@@ -2309,6 +2352,13 @@ local function ScanPlates()
 end
 
 local function ApplyPlates()
+    local crowd = Bars.crowd
+    crowd.limited = crowd.PlatesOn() and (tonumber(ns.Core.Get("plateMaxCount")) or crowd.ANY) < crowd.ANY
+    if not crowd.limited then
+        crowd.over = false
+    elseif crowd.TooMany() then
+        crowd.over, crowd.calm = true, 0
+    end
     if PlatesWanted() then
         -- A side just switched off lets its plates go.
         for token, b in pairs(plateOf) do
@@ -2317,8 +2367,43 @@ local function ApplyPlates()
         ScanPlates()
         TryPending()
     else
-        for token in pairs(plateOf) do DetachPlate(token) end
+        -- Too many: the target's keeps its liquid, or takes it.
+        local target = crowd.over and crowd.Target()
+        for token, b in pairs(plateOf) do
+            if token ~= target or Side(token) ~= b.side then DetachPlate(token) end
+        end
         wipe(pending)
+        if target and not plateOf[target] then
+            pending[target] = GetTime()
+            TryPending()
+        end
+    end
+end
+
+-- While there is a limit (crowd.limited): too many nameplates are the game's at once (but the target's), and take the
+-- liquid again only once they have been few enough for a while, in combat too, as new ones do.
+function Bars.crowd.Look(dt)
+    local crowd = Bars.crowd
+    crowd.lookIn = crowd.lookIn - dt
+    if crowd.lookIn > 0 then return end
+    crowd.lookIn = crowd.LOOK_EVERY
+    if crowd.TooMany() then
+        crowd.calm = 0
+        if not crowd.over then ApplyPlates() end
+    elseif crowd.over then
+        crowd.calm = crowd.calm + crowd.LOOK_EVERY
+        if crowd.calm >= crowd.HOLD then
+            crowd.over = false
+            ApplyPlates()
+        end
+    end
+    -- The target's plate, when the game gave it its token only after its event. Not one whose side is off, nor one that
+    -- failed on this token, which would fail, and say so, at every look.
+    local target = crowd.over and crowd.Target()
+    if target and not plateOf[target] and not pending[target] and Side(target) then
+        local bar = PlateBar(target)
+        local b = bar and plates[bar]
+        if bar and not (b and b.err and b.token == target) then pending[target] = GetTime() end
     end
 end
 
@@ -2521,6 +2606,7 @@ local function OnUpdate(_, elapsed)
     end
     if partyWaiting then LookForParty(dt) end
     if Bars.raid.watch then Bars.raid.Look(dt) end
+    if Bars.crowd.limited then Bars.crowd.Look(dt) end
     if clock then
         PerfAdd(t1 - t0, clock() - t1, units, live, groups)
         if groups then PerfBars(perf.cur) end
@@ -2537,7 +2623,9 @@ local TARGET_OF = { target = "targettarget", focus = "focustarget" }
 
 local function OnPlateEvent(event, unit)
     if event == "NAME_PLATE_UNIT_ADDED" then
-        if PlatesWanted() then
+        -- The one too many: all go now, not at the next count, so it never gets a liquid (unless it is the target's).
+        if Bars.crowd.limited and not Bars.crowd.over and Bars.crowd.TooMany() then ApplyPlates() end
+        if Bars.crowd.Allows(unit) then
             pending[unit] = GetTime()
             TryPending()
         end
@@ -2545,7 +2633,7 @@ local function OnPlateEvent(event, unit)
         DetachPlate(unit)
         if next(pending) then TryPending() end -- a slot may be free now
     elseif event == "UNIT_FACTION" then -- a mob turning hostile or friendly
-        if PlatesWanted() then
+        if Bars.crowd.Allows(unit) then
             DetachPlate(unit)
             pending[unit] = GetTime()
             TryPending()
@@ -2658,6 +2746,8 @@ local function OnEvent(_, event, unit, ...)
         end
         return
     end
+    -- Too many nameplates: the new target's takes the liquid from the last one's.
+    if event == "PLAYER_TARGET_CHANGED" and Bars.crowd.over then ApplyPlates() end
     local fresh = NEW_UNIT[event]
     local other = event == "UNIT_TARGET" and TARGET_OF[unit] or (event == "UNIT_PET" and unit == "player" and "pet")
     for _, b in pairs(bars) do
@@ -2692,8 +2782,9 @@ local EVENTS = { "PLAYER_TARGET_CHANGED", "UNIT_DISPLAYPOWER", "UNIT_HEALTH", "U
                  "UNIT_MAXPOWER", "UNIT_TARGET", "UNIT_PET", "PLAYER_FOCUS_CHANGED", "GROUP_ROSTER_UPDATE",
                  "UNIT_FACTION" }
 local PLATE_EVENTS = { "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED" }
--- The frames' events that the plates use too (UNIT_FACTION: a mob turning hostile, or tagged by another player).
-local BOTH = { UNIT_HEALTH = true, UNIT_MAXHEALTH = true, UNIT_FACTION = true }
+-- The frames' events that the plates use too (UNIT_FACTION: a mob turning hostile, or tagged by another player;
+-- PLAYER_TARGET_CHANGED: whose plate keeps the liquid in a crowd, Bars.crowd).
+local BOTH = { UNIT_HEALTH = true, UNIT_MAXHEALTH = true, UNIT_FACTION = true, PLAYER_TARGET_CHANGED = true }
 
 --------------------------------------------------------------------------------
 -- API
@@ -2759,6 +2850,7 @@ Bars.raid.KINDS = { { kind = "health", key = "raidHealth", field = "healthBar" }
 
 function Bars.raid.AddSpots()
     local r = Bars.raid
+    if r.tooBig then return end -- a raid's dozens are not built to stay off
     for _, k in ipairs(r.KINDS) do
         if ns.Core.Get(k.key) then
             for _, e in ipairs(r.Frames()) do
@@ -2779,6 +2871,16 @@ function Bars.raid.AddSpots()
     end
 end
 
+-- Whether the group has more players in it than the raid frames keep the liquid for (raidMaxSize). A count that cannot
+-- be read is not too big. The editor's example raid (raidLook) does not go by it.
+function Bars.raid.TooBig()
+    local most = tonumber(ns.Core.Get("raidMaxSize")) or Bars.raid.ANY_SIZE
+    if most >= Bars.raid.ANY_SIZE then return false end
+    local ok, n = pcall(GetNumGroupMembers)
+    if not ok or Secret(n) or type(n) ~= "number" then return false end
+    return n > most
+end
+
 -- Whether the game has made a raid-style frame we have not built on, of a kind that is switched on.
 function Bars.raid.New()
     local r = Bars.raid
@@ -2793,13 +2895,28 @@ function Bars.raid.New()
     return false
 end
 
--- Out of combat, as at login (Bars.Apply builds there).
+-- Out of combat, as at login (Bars.Apply builds there). The group's size is looked at here too, not on
+-- GROUP_ROSTER_UPDATE, which is not listened for while the raid frames were the only liquids and are off. Grown too
+-- big, they go back to the game's bars in combat as well, only switched off, as Bars.Apply may build other bars; the
+-- liquid comes back after it, as it may have to be built.
 function Bars.raid.Look(dt)
     local r = Bars.raid
     r.lookIn = r.lookIn - dt
     if r.lookIn > 0 then return end
     r.lookIn = r.LOOK_EVERY
-    if not InCombatLockdown() and r.New() then Bars.Apply() end
+    local tooBig, fighting = r.TooBig(), InCombatLockdown()
+    if tooBig ~= r.tooBig then
+        if not fighting then
+            Bars.Apply()
+        elseif tooBig then
+            r.tooBig = true
+            for _, b in pairs(bars) do
+                if b.spot.raid then SetLive(b, false) end
+            end
+        end
+    elseif not tooBig and not fighting and r.New() then
+        Bars.Apply()
+    end
 end
 
 -- Show the liquid on the bars that are switched on, building each the first time it is wanted.
@@ -2809,6 +2926,7 @@ function Bars.Apply()
     -- told by its own file's events), which only keep the updates running.
     local live, missing, quiet = 0, 0, 0
     local waiting = AddPartySpots()
+    Bars.raid.tooBig = Bars.raid.TooBig()
     Bars.raid.AddSpots()
     -- Raid-style frames come and go with the group: looked for while the setting is on.
     Bars.raid.watch = (ns.Core.Get("raidHealth") or ns.Core.Get("raidPower")) and true or false
@@ -2851,7 +2969,7 @@ function Bars.Apply()
         SetLive(b, (b.spot.always or Wanted(b.spot)) and not b.err and true or false)
         if b.live then any = any + 1 end
     end
-    local platesOn = PlatesWanted()
+    local platesOn = Bars.crowd.PlatesOn() -- too many now or not: they are counted meanwhile
     local looking = waiting or Bars.raid.watch
     if (any > 0 or platesOn or looking) and not driver then
         driver = CreateFrame("Frame")
@@ -3609,6 +3727,8 @@ function Bars.Debug()
     out[#out + 1] = string.format("enemy nameplates: %s, %d with the liquid (at most %d); friendly: %s, %d (at most %d); "
         .. "%d built, %d waiting", ns.Core.Get("plateHealth") and "on" or "off", CountSide("enemy"), MAX_PLATES,
         ns.Core.Get("plateFriendly") and "on" or "off", CountSide("friend"), MAX_FRIENDLY, Count(plates), Count(pending))
+    out[#out + 1] = string.format("most nameplates on screen for the liquid: %s, too many now %s",
+        tostring(ns.Core.Get("plateMaxCount")), YesNo(Bars.crowd.over))
     return out
 end
 
@@ -3897,6 +4017,8 @@ function Bars.RaidDebug()
         Ask(rawget(_G, "IsInGroup")), Ask(rawget(_G, "IsInRaid")), Ask(rawget(_G, "GetNumGroupMembers")),
         Ask(rawget(_G, "InCombatLockdown")), Call(rawget(_G, "EditModeManagerFrame"), "IsShown"),
         GetTime and string.format("%.0f", GetTime() - r.since) or "?"))
+    Both(string.format("largest group for the liquid %s, too big now %s", tostring(ns.Core.Get("raidMaxSize")),
+        tostring(r.tooBig)))
     for _, name in ipairs({ "CompactRaidFrameContainer", "CompactPartyFrame", "CompactRaidFrameManager", "PartyFrame" }) do
         local c = rawget(_G, name)
         Both(name .. ": " .. (type(c) ~= "table" and "none" or string.format("shown %s, visible %s, alpha %s, effective "
@@ -4127,7 +4249,7 @@ function Bars.PerfSnapshot()
     local textures = 0
     Each(function(b) if b.live then textures = textures + #b.liquid.textures end end)
     return { seconds = seconds, textures = textures, fps = GetFramerate and GetFramerate() or nil, memoryKB = Memory(),
-             platesOn = PlatesWanted(), maxPlates = MAX_PLATES, plateIdleFps = PLATE_IDLE_FPS }
+             platesOn = Bars.crowd.PlatesOn(), maxPlates = MAX_PLATES, plateIdleFps = PLATE_IDLE_FPS }
 end
 
 -- Forget what was measured, so the next /sab perf covers only what comes after.

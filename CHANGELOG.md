@@ -4,6 +4,14 @@ Player-facing notes for each release. Write for players: what they can now
 do or see, and what was broken and now works. Leave out internal changes.
 Sections are `### New` and `### Fixed`; skip one that would be empty.
 
+## 1.18.0
+
+### New
+- Raid frames can go back to the game's bars in big groups: set the Largest
+  Group under Raid in the editor.
+- Nameplates can do the same when a crowd is on screen, all but your
+  target's: set Most on Screen under Nameplates.
+
 ## 1.17.0
 
 ### New

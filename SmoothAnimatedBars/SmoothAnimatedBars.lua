@@ -30,10 +30,16 @@ local DEFAULTS = {
     -- raid
     raidHealth   = false,
     raidPower    = false,
+    -- The largest group they keep the liquid in: in a bigger one they are the game's. 40, a full raid, is any size
+    -- (Bars.raid.ANY_SIZE)
+    raidMaxSize  = 40,
     -- Enemy nameplates' health (Bars.lua), off until it has been tried in a crowd
     plateHealth  = false,
     -- Friendly nameplates' health, the same way (outside instances: the game keeps those there to itself)
     plateFriendly = false,
+    -- The most nameplates on screen, friends' and enemies', for all of them to have the liquid, not only the
+    -- target's; 40 is any number (Bars.crowd)
+    plateMaxCount = 40,
     -- The cast bars (CastBar.lua): the player's, and the target's and focus's under their frames
     castBar       = true,
     targetCastBar = true,
@@ -338,6 +344,11 @@ local SETTING_APPLY = {
     plateFriendly = function() ApplyBars(false) end,
     raidHealth  = function() ApplyBars(false) end,
     raidPower   = function() ApplyBars(false) end,
+    raidMaxSize = function() ApplyBars(false) end,
+    plateMaxCount = function()
+        ns.Bars.crowd.over = false -- counted afresh, not held, so the slider shows what it does
+        ApplyBars(false)
+    end,
     externalBars = function()
         ApplyBars(false)
         ns.HealMarker.Apply()
