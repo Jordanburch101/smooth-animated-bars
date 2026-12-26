@@ -478,6 +478,33 @@ local WHITE = { 1, 1, 1 }
 
 local GameColor
 
+-- A secret colour goes onto a MOD blended tint over a white liquid (PlateColor, ApplyColor), and MOD takes no alpha:
+-- the tint shows at full strength whatever the bar's alpha. A bar faded to a readable 0 is seen faded (Sight), and its
+-- tint hidden (UpdateBar). But FlareUI fades its frames by the unit's secret health (its Show conditions, an alpha from a
+-- UnitHealthPercent curve), so the alpha is secret, Sight takes it as shown, and the tint stayed over the world as a
+-- coloured box where the frame had faded out (seen in game). So on another addon's unit frame bar whose alpha is
+-- secret, the liquid takes a readable stand-in colour instead and fades with the bar as any texture does. A secret
+-- alpha is not always a faded bar (a range check in combat can make it secret at full strength), so the stand-in is
+-- the colour such a bar mostly has: a player's class colour, a mob's reaction colour, a power bar's power type's (nil
+-- here: GameColor's). Not on nameplates: ours have their own tint handling, and another addon's plate is left as it was.
+function External.AlphaSecret(b)
+    if not b.spot.external or b.spot.nameplate then return false end
+    local ok, a = pcall(b.bar.GetEffectiveAlpha, b.bar)
+    return ok and Secret(a) or false
+end
+
+function External.StandIn(b)
+    if b.kind ~= "health" then return nil end
+    local okP, isPlayer = pcall(UnitIsPlayer, b.unit)
+    if not okP or Secret(isPlayer) then return nil end
+    if isPlayer then
+        local okC, _, class = pcall(UnitClass, b.unit)
+        local cc = okC and not Secret(class) and class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+        return cc and { cc.r, cc.g, cc.b } or nil
+    end
+    return ns.Themes.ReactionColor(b.unit)
+end
+
 -- A flat bar's own colour (a nameplate's, the Personal Resource Display's). A nameplate's is taken at the fill's
 -- brightness, in a deep theme (ThemeFor), to look like the game's plate. The Personal Resource Display's bars are the
 -- same art, but taken that way they looked dull next to the player frame's liquid (seen in game), so they take their
@@ -489,7 +516,9 @@ local function PlateColor(b)
     b.plateSecret = nil
     if bar.GetStatusBarColor then
         local ok, r, g, bl = pcall(bar.GetStatusBarColor, bar)
-        if ok and Secret(r, g, bl) then
+        if ok and Secret(r, g, bl) and External.AlphaSecret(b) then
+            c = External.StandIn(b) -- nil: the colour below
+        elseif ok and Secret(r, g, bl) then
             b.plateSecret = { r, g, bl }
             c = WHITE
         elseif ok and type(r) == "number" then
@@ -873,7 +902,8 @@ local function ApplyColor(b, force)
     if tint then
         local secret = b.fromGame and b.plateSecret
         if secret then tint:SetVertexColor(secret[1], secret[2], secret[3]) end
-        tint:SetShown(secret and true or false)
+        -- (not while the bar is faded or hidden: UpdateBar hid it, and an event must not bring it back)
+        tint:SetShown((secret and (b.sight == nil or b.sight == "shown")) and true or false)
     end
 end
 
@@ -1963,6 +1993,9 @@ local function UpdateBar(b, dt)
     b.sight = Sight(bar)
     if lap then lap = Bars.TimeStep("bars > is it seen", lap) end
     if b.sight ~= "shown" then
+        -- A secret colour's tint takes no alpha (External.AlphaSecret): hidden as the bar goes out of sight, and given
+        -- back by ApplyColor when it is seen again (below).
+        if not b.unseen and b.plateTint then b.plateTint:Hide() end
         b.unseen = true
         -- A hidden frame's bar sleeps until the game shows it again (its hidden bar's OnShow wakes it, NewBar), rather
         -- than being asked every frame: with Bar Height and the party's bars, most of the bars the addon knows are hidden
@@ -2001,6 +2034,7 @@ local function UpdateBar(b, dt)
         -- (its game fill is hidden).
         b.drawNow = true
         b.colorIn = 0 -- a flat bar's colour may have changed meanwhile (a druid shifting while it was hidden)
+        if b.plateTint then ApplyColor(b) end -- its tint back, if its colour is still secret
     end
     if lap then lap = Bars.TimeStep("bars > size and game fill", lap) end
 
