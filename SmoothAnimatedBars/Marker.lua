@@ -658,13 +658,15 @@ end
 
 -- Just above the frame the icon belongs to. Some of the game's frames report a secret level on Forever.
 local function RaiseIcon(m)
-    if m.spec.external then return end -- no kill icon there
     local ok, level = pcall(m.spec.iconHost.GetFrameLevel, m.spec.iconHost)
-    if ok and type(level) == "number" and not Secret(level) and level ~= m.iconLevel then
-        m.iconLevel = level
-        local up = m.spec.plate and PLATE_ICON_UP or ICON_UP
-        m.window:SetFrameLevel(level + up)
-        m.killBar:SetFrameLevel(level + up + 1)
+    if ok and type(level) == "number" and not Secret(level) then
+        local base = level + (m.spec.up and m.spec.up() or 0)
+        if base ~= m.iconLevel then
+            m.iconLevel = base
+            local up = m.spec.plate and PLATE_ICON_UP or ICON_UP
+            m.window:SetFrameLevel(base + up)
+            m.killBar:SetFrameLevel(base + up + 1)
+        end
     end
 end
 
@@ -942,7 +944,7 @@ end
 
 -- Another addon's nameplate (handed over with its token, SmoothAnimatedBars.AddBar; FlareUI's) gets the same marker,
 -- as its target bar does: at the liquid's level, the liquid a level above it (Bars.SetOver, External.Raise), its mask,
--- and no kill icon (what the addon puts beside its plate is its own).
+-- and the nameplate kill icon (plateKillIcon, anchored beside its bar).
 local function NewPlateMarker(bar)
     local external = ns.Bars.External(bar) ~= nil
     local spec = { bar = bar, iconHost = bar, plate = true, external = external or nil }
@@ -974,7 +976,6 @@ local function NewPlateMarker(bar)
     local m = New(spec)
     plateMarkers[bar] = m
     if external then
-        m.hasIcon = false
         RaiseExternal(m)
     else
         RaisePlateMarker(m)
@@ -1014,10 +1015,10 @@ local function SyncPlates(dt)
 end
 
 -- Other addons' target health bars (SmoothAnimatedBars.AddBar): a marker each, as the target frame's, with the DoTs on
--- the target. The bar may show a percentage (Frames Forever's do), so the range is the target's real health. No kill
--- icon: where the addon puts its portrait is its own. At the level the addon asked for its liquid, which then goes a
--- level above it (Bars.lua, External.Raise, Bars.SetOver), as on the target frame. Hidden while the bar shows another
--- unit.
+-- the target. The bar may show a percentage (Frames Forever's do), so the range is the target's real health. The kill
+-- icon (dotKillIcon) anchors to the bar (centred on it when dotKillIconAnchor is "PORTRAIT", or at the chosen anchor).
+-- At the level the addon asked for its liquid, which then goes a level above it (Bars.lua, External.Raise,
+-- Bars.SetOver), as on the target frame. Hidden while the bar shows another unit.
 RaiseExternal = function(m)
     local up = m.spec.up()
     local ok, level = pcall(m.bar.GetFrameLevel, m.bar)
@@ -1047,7 +1048,6 @@ local function BuildExternal()
                 return UnitHealthMax("target"), UnitHealth("target"), total, list
             end
             local m = New(spec)
-            m.hasIcon = false
             RaiseExternal(m)
             externalMarkers[bar] = m
         end

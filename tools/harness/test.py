@@ -7371,8 +7371,8 @@ check(ed.eval("__em().clip.shown") and ed.eval("__em().liquids[1].themeKey") == 
       "Corruption on the target shows there as a Shadow liquid of 90 damage to come")
 check(ed.eval("issecretvalue(__em().liquids[1].run.max)") and ed.eval("issecretvalue(__em().liquids[1].clamp.max)"),
       "measured against the target's real health, not the bar's percentage")
-check(ed.eval("__em().clip.level") == 7 and not ed.eval("__em().window.shown"),
-      "at the level the addon asked for, with no kill icon (the addon's portrait is its own)")
+check(ed.eval("__em().clip.level") == 7 and ed.eval("__em().window.shown") and ed.eval("__em().window.level") == 27,
+      "at the level the addon asked for, with its kill icon raised above the liquid")
 check(ed.eval("(select(2, __ours(__ufT))).level") == 8,
       "and the bar's liquid a level above it, so its front always lies over the DoT liquids")
 check(ed.eval("""(function()
@@ -7451,9 +7451,8 @@ check(fp.eval("__fm(3) == nil or not __fm(3).clip.shown"), "a mob without your D
 check(fp.eval("issecretvalue(__fm(1).liquids[1].run.max)"),
       "measured against the mob's real health, not the bar's percentage")
 check(fp.eval("__fm(1).clip.level") == 7 and fp.eval("(select(2, __ours(__fp[1]))).level") == 8
-      and not fp.eval("__fm(1).window.shown"),
-      "at the level the addon asked for, the plate's liquid a level above it, and no kill icon (beside the plate is the "
-      "addon's own)")
+      and fp.eval("__fm(1).window.shown") and fp.eval("__fm(1).window.level") == 12,
+      "at the level the addon asked for, the plate's liquid a level above it, and its kill icon above that")
 check(fp.eval("""(function()
     local _, _, mover = __ours(__fp[1])
     local a = mover.points.TOPRIGHT
