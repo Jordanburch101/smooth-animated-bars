@@ -658,12 +658,18 @@ end
 
 -- Just above the frame the icon belongs to. Some of the game's frames report a secret level on Forever.
 local function RaiseIcon(m)
-    local ok, level = pcall(m.spec.iconHost.GetFrameLevel, m.spec.iconHost)
+    local anchor = m.spec.portrait
+    local portraitAnchor = not m.spec.plate and anchor and type(anchor.GetFrameLevel) == "function"
+        and (ns.Core.Get("dotKillIconAnchor") == "PORTRAIT" or not ns.Core.KILL_ANCHOR[ns.Core.Get("dotKillIconAnchor")])
+    local ref = portraitAnchor and anchor or m.spec.iconHost
+    local ok, level = pcall(ref.GetFrameLevel, ref)
     if ok and type(level) == "number" and not Secret(level) then
-        local base = level + (m.spec.up and m.spec.up() or 0)
-        if base ~= m.iconLevel then
+        local base = level + (ref == m.spec.bar and m.spec.up and m.spec.up() or 0)
+        -- Under +21 above an external portrait so unit frame addons (e.g. FlareUI) keep their level/PvP badges on top.
+        local up = m.spec.plate and PLATE_ICON_UP or (m.spec.external and portraitAnchor and 15 or ICON_UP)
+        if base + up ~= m.iconTop then
+            m.iconTop = base + up
             m.iconLevel = base
-            local up = m.spec.plate and PLATE_ICON_UP or ICON_UP
             m.window:SetFrameLevel(base + up)
             m.killBar:SetFrameLevel(base + up + 1)
         end
@@ -718,6 +724,8 @@ local function Groups(list)
     return groups
 end
 
+local ExternalPortrait -- below
+
 -- Reads the DoTs and sets the bars' ranges and goals. False when there is nothing to show.
 local function Refresh(m)
     local spec = m.spec
@@ -726,7 +734,17 @@ local function Refresh(m)
     if not spec.visible() then return false end
     local max, health, total, list = spec.source()
     if not list or #list == 0 or total <= 0 then return false end
-    if spec.external then SetMirror(m, select(5, ns.Bars.External(m.bar))) end
+    if spec.external then
+        SetMirror(m, select(5, ns.Bars.External(m.bar)))
+        if not spec.plate then
+            local host, portrait = ExternalPortrait(m.bar)
+            if host ~= spec.iconHost or portrait ~= spec.portrait then
+                spec.iconHost, spec.portrait = host, portrait
+                m.iconTop = nil
+                PlaceIcon(m)
+            end
+        end
+    end
     m.quiet = nil -- shows from here on (Hide)
     -- Dots.lua says "applied" only for the target; on a nameplate a DoT landing shows as more damage to come.
     if spec.plate and not m.fresh and not calm and total > m.value + 0.5 then landed = true end
@@ -1033,11 +1051,81 @@ RaiseExternal = function(m)
     end
 end
 
+-- Finds the unit frame and portrait region for an external target health bar:
+-- 1) FlareUI's public FlareUI_UnitFramesAPI when the bar belongs to FlareUI's target frame;
+-- 2) Otherwise walks up the bar's parent chain looking for common portrait fields (Portrait, portrait, ...).
+local PORTRAIT_KEYS = { "Portrait", "portrait", "PortraitFrame", "portraitFrame", "PortraitModel", "portraitModel" }
+local flareHooked
+
+local function IsRegion(r)
+    return type(r) == "table" and type(r.GetObjectType) == "function"
+end
+
+local function ShownRegion(r)
+    if not IsRegion(r) then return false end
+    local ok, shown = pcall(r.IsShown, r)
+    return ok and not Secret(shown) and shown and true or false
+end
+
+local function IsAncestor(ancestor, child)
+    local p = child
+    for _ = 1, 6 do
+        if not p then return false end
+        if p == ancestor then return true end
+        local ok, parent = pcall(p.GetParent, p)
+        p = ok and parent or nil
+    end
+    return false
+end
+
+ExternalPortrait = function(bar)
+    local api = _G.FlareUI_UnitFramesAPI
+    if type(api) == "table" and type(api.version) == "number" and api.version >= 1
+        and type(api.GetFrame) == "function" and type(api.GetPortrait) == "function" then
+        local okF, frame = pcall(api.GetFrame, api, "target")
+        if okF and IsRegion(frame) and IsAncestor(frame, bar) then
+            local okP, portrait = pcall(api.GetPortrait, api, "target")
+            return frame, (okP and ShownRegion(portrait)) and portrait or nil
+        end
+    end
+    local p = bar
+    for _ = 1, 4 do
+        local ok, parent = pcall(p.GetParent, p)
+        if not ok or not IsRegion(parent) or parent == UIParent or parent == WorldFrame then break end
+        p = parent
+        for _, key in ipairs(PORTRAIT_KEYS) do
+            local r = p[key]
+            if ShownRegion(r) then
+                local inner = (r.Portrait and ShownRegion(r.Portrait) and r.Portrait)
+                    or (r.portrait and ShownRegion(r.portrait) and r.portrait)
+                return p, inner or r
+            end
+        end
+    end
+    return bar, nil
+end
+
 local function BuildExternal()
+    local api = _G.FlareUI_UnitFramesAPI
+    if not flareHooked and type(api) == "table" and type(api.version) == "number" and api.version >= 1
+        and type(api.RegisterCallback) == "function" then
+        flareHooked = true
+        pcall(api.RegisterCallback, api, "SmoothAnimatedBars", function(unit)
+            if unit ~= "target" then return end
+            for bar, m in pairs(externalMarkers) do
+                local host, portrait = ExternalPortrait(bar)
+                m.spec.iconHost, m.spec.portrait = host, portrait
+                m.iconTop = nil
+                PlaceIcon(m)
+                RaiseIcon(m)
+            end
+        end)
+    end
     for _, bar in ipairs(ns.Bars.ExternalBars("target", "health")) do
         if not externalMarkers[bar] then
             local _, _, _, mask, _, layered = ns.Bars.External(bar)
-            local spec = { bar = bar, mask = mask, iconHost = bar, external = true, layered = layered }
+            local host, portrait = ExternalPortrait(bar)
+            local spec = { bar = bar, mask = mask, iconHost = host, portrait = portrait, external = true, layered = layered }
             spec.up = function() return (select(3, ns.Bars.External(bar))) or 1 end
             spec.visible = function()
                 local unit, kind = ns.Bars.External(bar)
@@ -1195,7 +1283,11 @@ end
 
 -- After the kill icon's place changed: every marker's icon moves there.
 function Marker.PlaceIcons()
-    Each(PlaceIcon)
+    Each(function(m)
+        PlaceIcon(m)
+        m.iconTop = nil
+        RaiseIcon(m)
+    end)
 end
 
 -- While a kill icon's place is being changed (asked for), the editor's examples show it whole, whatever the scene is

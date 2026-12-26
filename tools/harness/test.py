@@ -7403,6 +7403,25 @@ end)()"""), "and back")
 ed.execute("__target = { guid = 'Creature-0-1-2-3-300-0002', name = 'Kobold' }; __fire('PLAYER_TARGET_CHANGED')")
 run(ed, 0.5)
 check(not ed.eval("__em().clip.shown"), "a new target without DoTs: hidden")
+# An external target frame with a portrait: the kill icon centres on the portrait, above it.
+ed.execute("""
+    __ufHost = CreateFrame("Frame", nil, UIParent)
+    __ufHost.level = 5
+    __ufHost.Portrait = CreateFrame("Frame", nil, __ufHost)
+    __ufHost.Portrait.level = 10
+    __ufT2 = CreateFrame("StatusBar", nil, __ufHost)
+    __ufT2.w, __ufT2.h, __ufT2.level = 180, 24, 6
+    __ufT2:SetStatusBarTexture(__ufT2:CreateTexture(nil, "ARTWORK"))
+    __ufT2:SetMinMaxValues(0, 100); __ufT2:SetValue(65)
+    SmoothAnimatedBars.AddBar(__ufT2, 'target', 'health')
+    __cast(172, 'Cast-2')
+""")
+run(ed, 0.5)
+check(ed.eval("""(function()
+    local m = (select(4, __ns.Marker.State()))[__ufT2]
+    local a = m and m.window.points.CENTER
+    return m and m.window.shown and a and a.rel == __ufHost.Portrait and m.window.level == 25
+end)()"""), "an external target frame with a portrait: the kill icon centres on the portrait, under +21 above it")
 check(not any("Error in" in m for m in chat(ed)), "no errors")
 
 # Nameplates of another addon's own (FlareUI's, asked for), handed over with their tokens: the plates' DoT marker on
