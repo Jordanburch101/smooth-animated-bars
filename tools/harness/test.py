@@ -6987,6 +6987,73 @@ check(ex.eval("""(function()
         if r.parent == mover and r.blend == "MOD" then return r.shown and r end
     end
 end)()""") is not None, "a secret colour (a health gradient from the client's curves) goes onto a tint over a white liquid")
+# The tint is MOD blended, which takes no alpha: on a faded-out frame it stayed over the world as a coloured box (FlareUI,
+# seen in game). Faded to a readable 0 it hides with the liquid; faded by a secret alpha (FlareUI's Show conditions, from
+# the unit's secret health) the liquid takes a readable stand-in colour and no tint.
+ex.execute("""
+    function __modTint(bar)
+        local _, _, mover = __ours(bar)
+        for _, r in ipairs(__regions) do
+            if r.parent == mover and r.blend == "MOD" then return r end
+        end
+    end
+""")
+ex.execute("__uf:SetAlpha(0)")
+run(ex, 0.3)
+check(ex.eval("__modTint(__ufHealth).shown") is False, "faded to alpha 0: the secret colour's tint hides with the liquid")
+ex.execute("__fire('UNIT_HEALTH', 'player'); __fire('UNIT_FACTION', 'player')")
+run(ex, 0.3)
+check(ex.eval("__modTint(__ufHealth).shown") is False, "and the unit's events do not bring it back while faded")
+ex.execute("__uf:SetAlpha(1)")
+run(ex, 0.3)
+check(ex.eval("__modTint(__ufHealth).shown") is True, "seen again: the tint is back")
+ex.execute("__uf:SetAlpha(__secret(0))")
+run(ex, 0.3)
+r, g, b = ex.eval("__tint(__ufHealth)")
+check(ex.eval("__modTint(__ufHealth).shown") is False and r > b > g,
+      f"a secret alpha (faded by the unit's secret health): no tint, the player's class colour stands in ({r:.2f}, {g:.2f}, {b:.2f})")
+ex.execute("__uf:SetAlpha(1)")
+run(ex, 0.3)
+check(ex.eval("__modTint(__ufHealth).shown") is True, "a readable alpha again: the bar's own secret colour through the tint")
+ex.execute("__ufHealth:SetStatusBarColor(0.2, 0.8, 0.2)")
+run(ex, 0.3)
+# The stand-in for a power bar and a mob's health, on a frame faded by a secret alpha.
+sa = session("{ setupDone = true, heals = false, dots = false, manaBuild = false }")
+sa.execute("""
+    __uf = CreateFrame("Frame", nil, UIParent)
+    __uf.level = 5
+    function __ufBar(w, h)
+        local b = CreateFrame("StatusBar", nil, __uf)
+        b.w, b.h, b.level = w, h, 6
+        local fill = b:CreateTexture(nil, "ARTWORK")
+        b:SetStatusBarTexture(fill)
+        b:SetMinMaxValues(0, __secret())
+        b:SetValue(__secret())
+        b:SetStatusBarColor(__secret(0.9), __secret(0.5), __secret(0.1))
+        return b
+    end
+    function __modTint(bar)
+        local _, _, mover = __ours(bar)
+        for _, r in ipairs(__regions) do
+            if r.parent == mover and r.blend == "MOD" then return r end
+        end
+    end
+    __target = { reaction = 2 }
+    __player.power = 0 -- mana
+    __ufMana, __ufMob = __ufBar(180, 12), __ufBar(180, 24)
+    SmoothAnimatedBars.AddBar(__ufMana, 'player', 'power')
+    SmoothAnimatedBars.AddBar(__ufMob, 'target', 'health')
+""")
+run(sa, 0.5)
+sa.execute("__uf:SetAlpha(__secret(0))")
+run(sa, 0.3)
+r, g, b = sa.eval("__tint(__ufMana)")
+check(sa.eval("__modTint(__ufMana).shown") is False and b > r and b > g,
+      f"a power bar faded by a secret alpha: its power type's colour stands in, not a class colour ({r:.2f}, {g:.2f}, {b:.2f})")
+r, g, b = sa.eval("__tint(__ufMob)")
+check(sa.eval("__modTint(__ufMob).shown") is False and r > g and r > b,
+      f"a hostile mob's health: its reaction colour stands in ({r:.2f}, {g:.2f}, {b:.2f})")
+check(not any("Error in" in m for m in chat(sa)), "no errors")
 ex.execute("__ns.Bars.Liquid(__ufHealth).energy = 0; __fire('UNIT_HEALTH', 'player')")
 run(ex, 0.05)
 check(ex.eval("__ns.Bars.Liquid(__ufHealth).energy") > 0, "the unit's changes stir it")

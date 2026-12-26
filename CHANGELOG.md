@@ -4,6 +4,12 @@ Player-facing notes for each release. Write for players: what they can now
 do or see, and what was broken and now works. Leave out internal changes.
 Sections are `### New` and `### Fixed`; skip one that would be empty.
 
+## 1.18.1
+
+### Fixed
+- A coloured box no longer stays where another addon's unit frame was after
+  that addon fades the frame out (FlareUI's Show conditions, for example).
+
 ## 1.18.0
 
 ### New
