@@ -265,7 +265,7 @@ local function EmitSkulls(m, d, count, steady)
         -- A burst's skulls start a moment apart (a negative age is a wait), so they come up one after another.
         s.age = steady and 0 or -Rand(0, SKULL_STAGGER)
         s.life, s.size = Rand(SKULL_LIFE[1], SKULL_LIFE[2]), Rand(SKULL_SIZE[1], SKULL_SIZE[2])
-        s.x, s.y = Rand(2, 18), Rand(-4, 6)
+        s.x, s.y = (m.mirror and -1 or 1) * Rand(2, 18), Rand(-4, 6)
         s.vx, s.rise = Rand(-12, 12), Rand(14, 40)
         s.facing, s.swing, s.phase = Rand(-0.3, 0.3), Rand(0.3, 0.6), Rand(0, 2 * math.pi)
         local f = s.frame
@@ -274,7 +274,7 @@ local function EmitSkulls(m, d, count, steady)
         f[skullFade](f, 0)
         f:SetSize(s.size * 0.6, s.size * 0.6)
         f:ClearAllPoints()
-        f:SetPoint("CENTER", s.anchor, "LEFT", s.x, s.y)
+        f:SetPoint("CENTER", s.anchor, m.mirror and "RIGHT" or "LEFT", s.x, s.y)
         pcall(f.SetModel, f, SKULL_MODEL) -- again: a model frame may let its model go while hidden
         f:Show()
     end
@@ -311,7 +311,7 @@ local function UpdateSkulls(dt)
                 local size = s.size * scale
                 f:SetSize(size, size)
                 f:ClearAllPoints()
-                f:SetPoint("CENTER", s.anchor, "LEFT", s.x + s.vx * s.age, s.y + rise)
+                f:SetPoint("CENTER", s.anchor, s.m.mirror and "RIGHT" or "LEFT", s.x + s.vx * s.age, s.y + rise)
                 f:SetFacing(s.facing + s.swing * math.sin(s.phase + s.age * 2.5))
                 f[skullFade](f, alpha)
             end
@@ -580,12 +580,79 @@ local function Layer(m)
     for i, d in ipairs(m.liquids) do
         d.liquid:SetSublevelOffset(under and not m.spec.layered and UNDER[i] or 0)
         d.pool:ClearAllPoints()
-        d.pool:SetPoint("TOPLEFT", d.fill, "TOPLEFT", under and -OVERLAP or 0, SPILL)
-        if i == 1 then
-            d.pool:SetPoint("BOTTOMRIGHT", m.clip, "BOTTOMRIGHT")
+        if m.mirror then
+            if i == 1 then
+                d.pool:SetPoint("TOPLEFT", m.clip, "TOPLEFT")
+            else
+                d.pool:SetPoint("TOPLEFT", d.front, "TOPRIGHT", under and -ROOM or 0, SPILL)
+            end
+            d.pool:SetPoint("BOTTOMRIGHT", d.fill, "BOTTOMRIGHT", under and OVERLAP or 0, -SPILL)
         else
-            d.pool:SetPoint("BOTTOMRIGHT", d.front, "BOTTOMLEFT", under and ROOM or 0, -SPILL)
+            d.pool:SetPoint("TOPLEFT", d.fill, "TOPLEFT", under and -OVERLAP or 0, SPILL)
+            if i == 1 then
+                d.pool:SetPoint("BOTTOMRIGHT", m.clip, "BOTTOMRIGHT")
+            else
+                d.pool:SetPoint("BOTTOMRIGHT", d.front, "BOTTOMLEFT", under and ROOM or 0, -SPILL)
+            end
         end
+    end
+end
+
+local Feed -- below
+
+-- A bar filling from the right (another addon's SetReverseFill): our hidden bar fills from the right too, the DoTs
+-- run forward (left to right) from its fill's left edge, and each DoT liquid is drawn mirrored.
+local function SetMirror(m, on)
+    on = on and true or false
+    if on == (m.mirror or false) then return end
+    m.mirror = on
+    if m.proxy.SetReverseFill then m.proxy:SetReverseFill(on) end
+    local bar, edge = m.bar, m.proxy:GetStatusBarTexture()
+    local spill = m.spec.plate and 0 or SPILL
+    m.clip:ClearAllPoints()
+    if on then
+        m.clip:SetPoint("TOPLEFT", bar, "TOPLEFT", -spill, spill)
+        m.clip:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 0, -spill)
+    else
+        m.clip:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, spill)
+        m.clip:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", spill, -spill)
+    end
+    for i, d in ipairs(m.liquids) do
+        if d.run.SetReverseFill then d.run:SetReverseFill(not on) end
+        d.run:ClearAllPoints()
+        if on then
+            d.run:SetPoint("TOPLEFT", edge, "TOPLEFT")
+            d.run:SetPoint("BOTTOMLEFT", edge, "BOTTOMLEFT")
+        else
+            d.run:SetPoint("TOPRIGHT", edge, "TOPRIGHT")
+            d.run:SetPoint("BOTTOMRIGHT", edge, "BOTTOMRIGHT")
+        end
+        d.run:SetWidth(m.width)
+        if d.clamp.SetReverseFill then d.clamp:SetReverseFill(not on) end
+        d.clamp:ClearAllPoints()
+        if on then
+            d.clamp:SetPoint("TOPLEFT", edge, "TOPLEFT")
+            d.clamp:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT")
+        else
+            d.clamp:SetPoint("TOPLEFT", bar, "TOPLEFT")
+            d.clamp:SetPoint("BOTTOMRIGHT", edge, "BOTTOMRIGHT")
+        end
+        d.mover:ClearAllPoints()
+        if on then
+            d.mover:SetPoint("TOPLEFT", d.front, i == 1 and "TOPLEFT" or "TOPRIGHT")
+            d.mover:SetPoint("BOTTOMLEFT", d.front, i == 1 and "BOTTOMLEFT" or "BOTTOMRIGHT")
+        else
+            d.mover:SetPoint("TOPRIGHT", d.front, i == 1 and "TOPRIGHT" or "TOPLEFT")
+            d.mover:SetPoint("BOTTOMRIGHT", d.front, i == 1 and "BOTTOMRIGHT" or "BOTTOMLEFT")
+        end
+        d.mover:SetWidth(m.width)
+        d.liquid:SetMirror(on)
+        if d.pool:IsShown() then d.liquid:Snap(m.width) end
+    end
+    m.under = nil -- Layer lays the pools out for the new side
+    if m.clip:IsShown() then
+        Feed(m, false)
+        Layer(m)
     end
 end
 
@@ -619,7 +686,7 @@ local function Hide(m)
     m.fresh = true -- grows in again next time
 end
 
-local function Feed(m, smooth)
+Feed = function(m, smooth)
     local bar, proxy = m.bar, m.proxy
     proxy:SetMinMaxValues(bar:GetMinMaxValues())
     if smooth and INTERPOLATION then
@@ -657,6 +724,7 @@ local function Refresh(m)
     if not spec.visible() then return false end
     local max, health, total, list = spec.source()
     if not list or #list == 0 or total <= 0 then return false end
+    if spec.external then SetMirror(m, select(5, ns.Bars.External(m.bar))) end
     m.quiet = nil -- shows from here on (Hide)
     -- Dots.lua says "applied" only for the target; on a nameplate a DoT landing shows as more damage to come.
     if spec.plate and not m.fresh and not calm and total > m.value + 0.5 then landed = true end
@@ -874,7 +942,7 @@ end
 
 -- Another addon's nameplate (handed over with its token, SmoothAnimatedBars.AddBar; FlareUI's) gets the same marker,
 -- as its target bar does: at the liquid's level, the liquid a level above it (Bars.SetOver, External.Raise), its mask,
--- and no kill icon (what the addon puts beside its plate is its own). Hidden while it fills from the right.
+-- and no kill icon (what the addon puts beside its plate is its own).
 local function NewPlateMarker(bar)
     local external = ns.Bars.External(bar) ~= nil
     local spec = { bar = bar, iconHost = bar, plate = true, external = external or nil }
@@ -888,8 +956,8 @@ local function NewPlateMarker(bar)
     end
     spec.visible = function()
         if external then
-            local unit, _, _, _, mirror = ns.Bars.External(bar)
-            if unit ~= spec.token or mirror or not ns.Bars.IsLive(bar) then return false end
+            local unit = ns.Bars.External(bar)
+            if unit ~= spec.token or not ns.Bars.IsLive(bar) then return false end
         end
         return PlateThere(spec)
     end
@@ -949,7 +1017,7 @@ end
 -- the target. The bar may show a percentage (Frames Forever's do), so the range is the target's real health. No kill
 -- icon: where the addon puts its portrait is its own. At the level the addon asked for its liquid, which then goes a
 -- level above it (Bars.lua, External.Raise, Bars.SetOver), as on the target frame. Hidden while the bar shows another
--- unit or fills from the right.
+-- unit.
 RaiseExternal = function(m)
     local up = m.spec.up()
     local ok, level = pcall(m.bar.GetFrameLevel, m.bar)
@@ -971,8 +1039,8 @@ local function BuildExternal()
             local spec = { bar = bar, mask = mask, iconHost = bar, external = true, layered = layered }
             spec.up = function() return (select(3, ns.Bars.External(bar))) or 1 end
             spec.visible = function()
-                local unit, kind, _, _, mirror = ns.Bars.External(bar)
-                return unit == "target" and kind == "health" and not mirror and ns.Bars.IsLive(bar) and TargetThere()
+                local unit, kind = ns.Bars.External(bar)
+                return unit == "target" and kind == "health" and ns.Bars.IsLive(bar) and TargetThere()
             end
             spec.source = function()
                 local total, list = ns.Dots.Target()

@@ -7382,14 +7382,24 @@ check(ed.eval("""(function()
 end)()"""), "the bar's liquid ends where the health will end, the DoTs past it")
 ed.execute("__ufT:SetReverseFill(true)")
 run(ed, 0.5)
-check(not ed.eval("__em().clip.shown") and ed.eval("""(function()
-    local proxy, _, mover = __ours(__ufT)
+check(ed.eval("__em().clip.shown") and ed.eval("""(function()
+    local m = __em()
+    local _, _, mover = __ours(__ufT)
     local a = mover.points.TOPLEFT
-    return a and a.rel == proxy.fill and mover.points.TOPRIGHT == nil
-end)()"""), "a bar filling from the right: no marker, and the liquid's front back on the fill's left edge")
+    return m.mirror == true and m.proxy:GetReverseFill() == true
+        and m.liquids[1].run:GetReverseFill() == false and m.liquids[1].liquid.mirror == true
+        and a and a.rel == m.endFill and a.relPoint == "TOPRIGHT" and mover.points.TOPRIGHT == nil
+end)()"""), "a bar filling from the right: the DoT marker mirrors with it, and the liquid's front sits on its right edge")
 ed.execute("__ufT:SetReverseFill(false)")
 run(ed, 0.5)
-check(ed.eval("__em().clip.shown"), "and back")
+check(ed.eval("__em().clip.shown") and ed.eval("""(function()
+    local m = __em()
+    local _, _, mover = __ours(__ufT)
+    local a = mover.points.TOPRIGHT
+    return not m.mirror and not m.proxy:GetReverseFill()
+        and m.liquids[1].run:GetReverseFill() == true and not m.liquids[1].liquid.mirror
+        and a and a.rel == m.endFill and a.relPoint == "TOPLEFT" and mover.points.TOPLEFT == nil
+end)()"""), "and back")
 ed.execute("__target = { guid = 'Creature-0-1-2-3-300-0002', name = 'Kobold' }; __fire('PLAYER_TARGET_CHANGED')")
 run(ed, 0.5)
 check(not ed.eval("__em().clip.shown"), "a new target without DoTs: hidden")
