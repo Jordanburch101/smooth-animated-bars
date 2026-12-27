@@ -103,9 +103,11 @@ CurseForge, author Ellesmere, all rights reserved. Read from 10.2.5. Folders: `E
 - Levels: a bar's dark background is a texture on the bar (BACKGROUND). At the bar's own level, over the fill, it also
   paints a dispel's colour (unit frames, off by default), the health colour of tracked buffs and debuffs, and on plates
   the mouseover highlight, cast tints and the threshold line. One level up: shields and heal absorbs, and the party's
-  dispel colour (on by default). So the liquid is `layered` (`Bars.lua`, `External.Square`): at the bar's level, in
-  BORDER, cut by a square mask. A level up, it would cover the first and tie with the second. A bar with the DoT marker
-  on it (the target's, plates) still has its liquid two levels up, over those.
+  dispel colour (on by default). So the liquid is `layered` (`Bars.lua`, `External.Square`, `Bars.layers`): at the
+  bar's level, in BORDER, cut by a square mask, the heal and DoT markers in layers under it. A level up, it would cover
+  the first and tie with the second. One paint of its own it still covers wrongly: Background Color on the party's
+  buff tracking (off unless set up), which is under its fill but over our liquid.
+- It leaves the game's plate under its own, out of sight, so that one gets no liquid (`Bars.crowd.Covered`).
 - Nameplates: `EllesmereNameplates_NS.plates[token].health`, enemies only. A friend's health percentage is a text on
   the bar itself, which the liquid would cover, so friends' plates are left alone. A new plate is looked at the moment
   after `NAME_PLATE_UNIT_ADDED`, not up to a second later.

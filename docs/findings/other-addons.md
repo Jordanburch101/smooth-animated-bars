@@ -103,25 +103,33 @@ buffs' health colours and a plate's mouseover highlight; one level up the shield
 colour (on by default). The first version, a level up as `AddBar`'s default, covered the first and tied with the
 second (found by reading, in a review). So its bars are `layered` (`External.Square`, an adaptor's option): the liquid
 at the bar's level in BORDER, cut by a square mask with no clipping frame, as on the raid frames, where that order was
-seen in game (`group-frames.md`). The player's heals there are laid out as on a raid-style frame (one heal liquid). A
-bar with the DoT marker on it (the target's, plates) keeps its liquid two levels up, over those paints: the marker's
-frames clip, so they need a level of their own.
+seen in game (`group-frames.md`). The markers on such a bar are there too, by layer and not by level (`Bars.layers`):
+the health liquid BORDER 3..7, the player's heals and the first DoT liquid BACKGROUND 3..7, a second DoT's BORDER -2..2,
+every liquid's motes ARTWORK -8 and -7, all under the addon's fill (ARTWORK 0) and what it paints over it. With one DoT
+or heals the health's front is over them by layer; a second DoT, and the first over the addon's background
+(BACKGROUND 0 and 2), go by sublevels between frames. Those held in game with blocks on the raid frames, where nothing
+clips, and did not on the target frame, whose frames clip (`dots.md`).
 
 Seen in Road to Sixty's test bed with the real EllesmereUI (the simulated client, health readable, nameplates made up
 by the test, as the simulator has none): its player, target, focus and pet, five party frames and three enemy plates,
 each with the liquid to the right level over its own dark background, under its borders, names and percentages, and its
 own fill hidden.
 
-The test bed cannot show the order of layers: it draws frame by frame, gives a frame with `SetUsingParentLevel` one level
-more than its parent, and cannot draw masks (the test copy kept the clipping frame and set the level itself). With the
-level set, a colour laid a level over a party bar, as its dispel colour is, drew over the liquid. Party bars look shaded
-there: the backing of its heal absorb, whose width the simulator never sets (in the game it is as wide as the absorb).
+The simulator draws frame by frame, gives a frame with `SetUsingParentLevel` one level more than its parent, never moves
+a status bar's fill and cannot draw masks. A copy of it taught the order we believe the client has (what a bar holds sorted by level, then
+layer, then sublevel) showed a colour laid as the party's dispel colour, one as the unit frames' and a plate's mouseover
+highlight all over the liquid, and a made-up DoT on the target under them. It shows our levels and layers are as meant,
+not that the client sorts so. The clipping frames were kept there for want of masks.
 
-Not yet seen in game: any of it. To look at there: a dispel's colour, shields and heal absorbs over the liquid; plates
+Not yet seen in game: any of it. To look at there: first a DoT, then two, on its target (the health's
+front must lie over them); a dispel's colour, shields and heal absorbs over the liquid; plates
 coming and going; the target of target; the stock styles' rounded masks; a vehicle; and what a crowd of its plates
-costs. It also keeps the game's plate under its own (alpha 0, its children parked on a hidden frame), and by reading,
-`PlateBar` still finds that hidden health bar: a paused liquid there takes one of our 15 places, which friends' plates
-could then miss in a crowd.
+costs.
+
+The game's plate stays under another addon's, out of sight (EllesmereUI: alpha 0, its children parked on a hidden frame;
+FlareUI: alpha 0), and `PlateBar` still found its health bar: each enemy had a second liquid nobody saw. Such a plate is
+now left alone (`Bars.crowd.Covered`: another addon's bar on its token, or, until that is handed over, the game's bar out
+of sight), and tried again when the addon takes its bar back. Tested in the mock only.
 
 ## Other addons' nameplates
 

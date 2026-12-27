@@ -840,7 +840,8 @@ end
 
 -- spec: { bar = the health bar, mask = its mask or nil, source = function() returning max (may be secret),
 -- total, list (as Heals.Player's), visible = function() whether to show, raised = a flat bar's (one level up),
--- raid = a raid-style frame's (above), layers = its layer map where not those (a layered bar's, Bars.layers), prediction = the game's prediction of the player's heals, where not on the bar,
+-- raid = a raid-style frame's (above), layers = its layer map where not those and shape = the bar's own mask, if any (a
+-- layered bar's, Bars.layers), prediction = the game's prediction of the player's heals, where not on the bar,
 -- tight = cut at the bar's own edges, no room for motes above and below (the editor's example raid, whose frames
 -- touch, as its own liquid is) }.
 local function New(spec)
@@ -901,6 +902,9 @@ local function New(spec)
             end
             for _, t in ipairs(d.liquid.textures) do
                 if not free[t] then t:AddMaskTexture(spec.mask) end
+            end
+            if spec.shape then
+                for _, t in ipairs(d.liquid.textures) do t:AddMaskTexture(spec.shape) end
             end
             if d.poolMask then
                 for _, mote in ipairs(d.liquid.motes) do free[mote.tex] = true end
@@ -1508,6 +1512,7 @@ local function BuildOn(bar, name, read, visible, label, external, opts)
     local spec = { bar = bar, mask = flatMask or MaskOf(bar), visible = visible, raised = flatMask ~= nil }
     if external then spec.mask, spec.up, spec.external = external.mask, external.up, true end
     if opts and opts.raid then
+        spec.shape = external and external.mask -- the bar's own shape, besides the marker's square cut
         spec.mask, spec.raid, spec.prediction, spec.layers = nil, true, opts.prediction, opts.layers
     end
     if opts and opts.tight then spec.tight = true end
@@ -1579,7 +1584,7 @@ local function BuildExternalOn(kind, bar)
     extra[bar] = BuildOn(bar, want, kind == "health" and ns.Heals.Player or ns.Heals.Mana, visible,
         "other addon's " .. (kind == "health" and "health" or "power"), { mask = mask, up = up, max = max },
         -- A layered bar's is laid out as a raid-style frame's, in that bar's layers.
-        layered and { raid = true, layers = ns.Bars.layers.UNDER[2] } or nil)
+        layered and { raid = true, layers = ns.Bars.layers.UNDER[1] } or nil)
 end
 
 local function BuildExternal()

@@ -7896,6 +7896,7 @@ lm = session("{ setupDone = true, manaBuild = false, dots = true }", EUI_ON + EU
     end
 """)
 lm.execute("""__euiBuild()
+    __eP.Health._blizzMask = __eP.Health:CreateMaskTexture() -- a stock style's shape
     __target = { guid = 'Creature-0-1-2-3-299-0001', name = 'Mottled Boar' }
     __fire('PLAYER_TARGET_CHANGED')""")
 run(lm, 1.3)
@@ -7905,10 +7906,13 @@ check(lm.eval("""(function()
     local m = (select(3, __ns.HealMarker.State()))[__eP.Health]
     if not m or not m.clip.shown or m.clip.clipsChildren or not m.clip.useParentLevel or #m.liquids ~= 1 then return false end
     for _, t in ipairs(m.liquids[1].liquid.textures) do
-        if not (t.layer == "BORDER" and t.sub >= -2 and t.sub <= 2 or t.layer == "ARTWORK" and t.sub <= -7) then return false end
+        if not (t.layer == "BACKGROUND" and t.sub >= 3 or t.layer == "ARTWORK" and t.sub <= -7) then return false end
+        local shaped = false
+        for _, k in ipairs(t.masks) do shaped = shaped or k == __eP.Health._blizzMask end
+        if not shaped then return false end
     end
     return true
-end)()"""), "food on its player bar: at the bar's level, over its background and under the health liquid")
+end)()"""), "food on its player bar: at the bar's level, over its background and under the health liquid, in the bar's shape")
 lm.execute("__cast(172, 'Cast-2')")
 run(lm, 1)
 # Every texture of a marker's liquid on a layered bar: in our layers, in its own band under the health's, cut to the bar.
@@ -7921,10 +7925,11 @@ BANDS = """(function(m, bar)
         local motes = {}
         for _, mote in ipairs(d.liquid.motes) do motes[mote.tex] = true end
         for _, t in ipairs(d.liquid.textures) do
-            local lo = i == 1 and -7 or -2
+            local layer, lo = "BACKGROUND", 3 -- the first in a layer of its own, a second in the health's, below it
+            if i == 2 then layer, lo = "BORDER", -2 end
             if d.liquid.drawLayers[t][1] == "OVERLAY" then
                 if t.layer ~= "ARTWORK" or t.sub > -7 then return "motes" end
-            elseif t.layer ~= "BORDER" or t.sub < lo or t.sub > lo + 4 then
+            elseif t.layer ~= layer or t.sub < lo or t.sub > lo + 4 then
                 return "band " .. i .. " " .. t.layer .. t.sub
             end
             local onBar, onPool = false, false

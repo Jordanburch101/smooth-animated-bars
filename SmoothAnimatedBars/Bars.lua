@@ -1396,11 +1396,14 @@ end
 -- the layers over the bar's background and under its fill, as on the raid frames (Bars.raid.LAYERS), and cut to the bar by
 -- a square mask, motes too, its clip frame not clipping. From the top: the tint of a secret colour ARTWORK -6, every
 -- liquid's motes ARTWORK -8 and -7, the health's or power's liquid BORDER 3..7, and under it the markers' (Marker.lua,
--- HealMarker.lua): UNDER[2] BORDER -2..2 and UNDER[1] BORDER -7..-3.
+-- HealMarker.lua): UNDER[1] BACKGROUND 3..7 (the first DoT's, the heals'), a layer of its own, so the health's front is
+-- over it whatever the client does with sublevels between frames, and UNDER[2] BORDER -2..2 (a second DoT's), which has
+-- no layer left and goes by sublevel. Sublevels between frames held in game with blocks on the raid frames, where nothing
+-- clips; the target frame's, whose frames clip, did not (docs/findings/dots.md).
 Bars.layers = {
     LIQUID = { ARTWORK = { "BORDER", 0 }, OVERLAY = { "ARTWORK", -11 } },
     TINT = { "ARTWORK", -6 },
-    UNDER = { { ARTWORK = { "BORDER", -10 }, OVERLAY = { "ARTWORK", -11 } },
+    UNDER = { { ARTWORK = { "BACKGROUND", 0 }, OVERLAY = { "ARTWORK", -11 } },
               { ARTWORK = { "BORDER", -5 }, OVERLAY = { "ARTWORK", -11 } } },
 }
 
