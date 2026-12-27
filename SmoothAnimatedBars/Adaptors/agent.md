@@ -39,6 +39,8 @@ fight over a bar's options or undo their `RemoveBar`.
   reported once per adaptor.
 - Calling `Hand` every second is fine: `AddBar` with the same arguments does nothing, and a new unit (a pooled party
   button moved) is followed.
+- `options.layered` (an adaptor's only, not the public API's): the liquid at the bar's own level, in the layer between
+  its background and its fill, for an addon that paints on the bar itself.
 - Hidden and faded bars pause by themselves (`Bars.lua`, `Sight`). An addon that fades the game's bars (alpha 0) and
   hides its own when a piece is turned off needs nothing more: the liquid follows whichever shows.
 - A game bar the other addon keeps but moves and takes the game's mask off: `ns.Bars.Unmask(bar)`, for good (the other
@@ -91,14 +93,19 @@ CurseForge, author Ellesmere, all rights reserved. Read from 10.2.5. Folders: `E
 `EllesmereUIRaidFrames` and `EllesmereUINameplates`, each its own module over the shared `EllesmereUI`.
 
 - Unit frames: global buttons (`EllesmereUIUnitFrames_Player`, `_Target`, `_Focus`, `_Pet`, `_TargetTarget`,
-  `_FocusTarget`), each with `.Health` and `.Power`, the unit it shows now in `_euiUnit` (the vehicle in one). A bar's
-  dark background is a texture on the bar, so the liquid goes one level up. Its shields and heal absorbs are one up
-  too, its power bar two, its border and texts ten and more. Its stock styles (Blizzard, Classic, WoW Forever) can put
+  `_FocusTarget`), each with `.Health` and `.Power`, the unit it shows now in `_euiUnit` (the vehicle in one). Its
+  stock styles (Blizzard, Classic, WoW Forever) can put
   a rounded mask on a bar (`_blizzMask`), which is handed over as `mask`; a mirrored small frame (`_blizzMirror`) has
   it off.
 - Party: `EllesmereUI._ModuleNS.EllesmereUIRaidFrames` holds `_partyAllButtons` and `GetFFD(button)`, a button's own
   table with `.health` and `.power`. Only buttons that show somebody are handed over, and a power bar only while shown.
   The player's own button is one of them.
+- Levels: a bar's dark background is a texture on the bar (BACKGROUND). At the bar's own level, over the fill, it also
+  paints a dispel's colour (unit frames, off by default), the health colour of tracked buffs and debuffs, and on plates
+  the mouseover highlight, cast tints and the threshold line. One level up: shields and heal absorbs, and the party's
+  dispel colour (on by default). So the liquid is `layered` (`Bars.lua`, `External.Square`): at the bar's level, in
+  BORDER, cut by a square mask. A level up, it would cover the first and tie with the second. A bar with the DoT marker
+  on it (the target's, plates) still has its liquid two levels up, over those.
 - Nameplates: `EllesmereNameplates_NS.plates[token].health`, enemies only. A friend's health percentage is a text on
   the bar itself, which the liquid would cover, so friends' plates are left alone. A new plate is looked at the moment
   after `NAME_PLATE_UNIT_ADDED`, not up to a second later.

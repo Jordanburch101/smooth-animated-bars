@@ -7833,11 +7833,27 @@ run(eu, 1.2)
 for bar, what in [("__eP.Health", "player health"), ("__eP.Power", "player power"), ("__eT.Health", "target health"),
                   ("__eF.Health", "focus health"), ("__ePet.Health", "pet health"), ("__eTot.Health", "target of target health")]:
     n, shown, alpha, masked, free = eu.eval(f"__liquid({bar})")
-    check(shown > 0 and alpha == 0 and masked == 0, f"its {what} gets the liquid, its fill hidden, no mask ({shown}/{n})")
-check(eu.eval("""(function()
-    local _, clip = __ours(__eP.Health)
-    return not clip.useParentLevel and clip.level == 6 and clip.points.TOPLEFT.y == 0
-end)()"""), "a level above the bar, over its dark background, and under its power bar, border and texts")
+    check(shown > 0 and alpha == 0 and free == 0, f"its {what} gets the liquid, its fill hidden ({shown}/{n})")
+# It paints on the bar's own frame level (its background, a dispel's colour, the mouseover highlight) and one above
+# (shields), so the liquid is between the background and the rest: the bar's level, BORDER, cut by a mask of ours.
+LAYERED = """(function(bar)
+    local _, clip, mover = __ours(bar)
+    for _, r in ipairs(__regions) do
+        if r.parent == mover and r.kind == "Texture" then
+            if r.layer ~= "BORDER" or r.sub > 4 then return false end
+            local square = false
+            for _, m in ipairs(r.masks or {}) do
+                if m.file:find("Square$") and m.points.TOPLEFT.rel == bar or m.allPoints == bar then square = true end
+            end
+            if not square then return false end
+        end
+    end
+    return not clip.clipsChildren, clip.useParentLevel and true or false, clip:GetFrameLevel()
+end)"""
+for bar in ("__eP.Health", "__eP.Power", "__eF.Health"):
+    ok, parent, level = eu.eval(f"{LAYERED}({bar})") or (False, False, 0)
+    check(ok and parent and level == eu.eval(f"{bar}.level"),
+          f"{bar[2:]}: at the bar's own level, over its background and under what it paints on the bar, motes too")
 r, g, b = eu.eval("__tint(__eP.Health)")
 check(r > b > g, f"with Game Colour, the colour it gives its bar ({r:.2f}, {g:.2f}, {b:.2f})")
 eu.execute("__settings.healthColor:SetValue('arcane')")
@@ -7858,9 +7874,60 @@ st.execute("""__euiBuild()
     __mask = __eP.Health:CreateMaskTexture(); __eP.Health._blizzMask = __mask
     __eTot.Health._blizzMask = __eTot.Health:CreateMaskTexture(); __eTot._blizzMirror = true""")
 run(st, 1.2)
-n, shown, alpha, masked, free = st.eval("__liquid(__eP.Health)")
-check(masked > 0 and st.eval("(select(4, __liquid(__eTot.Health)))") == 0,
+ROUNDED = """(function(bar)
+    local _, _, mover = __ours(bar)
+    local n = 0
+    for _, r in ipairs(__regions) do
+        if r.parent == mover then for _, m in ipairs(r.masks or {}) do if m == bar._blizzMask then n = n + 1 end end end
+    end
+    return n
+end)"""
+masked = st.eval(f"{ROUNDED}(__eP.Health)")
+check(masked > 0 and st.eval(f"{ROUNDED}(__eTot.Health)") == 0,
       f"in its stock styles the bar's rounded mask cuts the liquid, one drawn mirrored has none ({masked})")
+# The markers on a layered bar: the player's heals laid out as on a raid-style frame, at the bar's level; the DoT marker,
+# whose frames clip, a level up with the liquid over it.
+lm = session("{ setupDone = true, manaBuild = false, dots = true }", EUI_ON + EUI + """
+    __spells[433] = { 'Food', 'Restores 61 health over 18 sec. Must remain seated while eating.' }
+    __spells[172] = { 'Corruption', 'Corrupts the target, causing 90 Shadow damage over 18 sec.' }
+    function __cast(id, guid)
+        __fire('UNIT_SPELLCAST_SENT', 'player', __target and __target.name or '', guid, id)
+        __fire('UNIT_SPELLCAST_SUCCEEDED', 'player', guid, id)
+    end
+""")
+lm.execute("""__euiBuild()
+    __target = { guid = 'Creature-0-1-2-3-299-0001', name = 'Mottled Boar' }
+    __fire('PLAYER_TARGET_CHANGED')""")
+run(lm, 1.3)
+lm.execute("__cast(433, 'Cast-1')")
+run(lm, 1)
+check(lm.eval("""(function()
+    local m = (select(3, __ns.HealMarker.State()))[__eP.Health]
+    if not m or not m.clip.shown or m.clip.clipsChildren or not m.clip.useParentLevel or #m.liquids ~= 1 then return false end
+    for _, t in ipairs(m.liquids[1].liquid.textures) do
+        if t.layer ~= "BACKGROUND" and t.layer ~= "BORDER" or t.layer == "BACKGROUND" and t.sub < 3 then return false end
+    end
+    return true
+end)()"""), "food on its player bar: at the bar's level, over its background and under the health liquid")
+lm.execute("__cast(172, 'Cast-2')")
+run(lm, 1)
+check(lm.eval("""(function()
+    local m = (select(4, __ns.Marker.State()))[__eT.Health]
+    return m and m.clip.shown and m.clip.level == 6 and __ns.Bars.Mover(__eT.Health).parent.level == 7
+end)()"""), "a DoT on its target: the marker a level over the bar, the health's liquid one more")
+check(not any("Error" in m for m in chat(lm)), "no errors")
+# Rage's fury is drawn over the liquid in a frame of its own: cut to the bar too, sparks and all.
+fu = session("{ setupDone = true, heals = false, dots = false }", EUI_ON + EUI + "\n__player.power = 1")
+fu.execute("__euiBuild()")
+run(fu, 1.3)
+check(fu.eval("""(function()
+    local f = __ns.Bars.FuryLiquid(__eP.Power)
+    if not f then return false end
+    for _, t in ipairs(f.textures) do
+        if not (t.masks and t.masks[1] and t.masks[1].file:find("Square$")) then return false end
+    end
+    return #f.textures > 0
+end)()"""), "rage on its player's power bar: the fury cut to the bar, sparks too, as no frame clips it")
 # Party buttons: each follows its header's member, the power bar only while its module shows it.
 eu.execute("""
     __units.party1 = { isOtherPlayer = true, class = 'MAGE', name = 'Alys' }

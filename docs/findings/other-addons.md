@@ -98,16 +98,28 @@ EllesmereUI's (`Adaptors/EllesmereUI.lua`, read from 10.2.5; its fields are in `
 unit frames, party and enemy nameplates. Its plates go in with our key `plate`, so they follow our own nameplate
 settings. A new bar whose setting is off is not handed over at all (`Adaptors.Hand`), so nothing is built for it.
 
+It paints on its bars: at the bar's own level its background, and over the fill a dispel's colour (unit frames), tracked
+buffs' health colours and a plate's mouseover highlight; one level up the shields, heal absorbs and the party's dispel
+colour (on by default). The first version, a level up as `AddBar`'s default, covered the first and tied with the
+second (found by reading, in a review). So its bars are `layered` (`External.Square`, an adaptor's option): the liquid
+at the bar's level in BORDER, cut by a square mask with no clipping frame, as on the raid frames, where that order was
+seen in game (`group-frames.md`). The player's heals there are laid out as on a raid-style frame (one heal liquid). A
+bar with the DoT marker on it (the target's, plates) keeps its liquid two levels up, over those paints: the marker's
+frames clip, so they need a level of their own.
+
 Seen in Road to Sixty's test bed with the real EllesmereUI (the simulated client, health readable, nameplates made up
 by the test, as the simulator has none): its player, target, focus and pet, five party frames and three enemy plates,
 each with the liquid to the right level over its own dark background, under its borders, names and percentages, and its
 own fill hidden.
 
-Not yet seen in game: any of it. To look at there: shields and heal absorbs, which sit at the liquid's own level (one
-over the bar), so which draws on top is not known; plates coming and going; the target of target; the stock styles'
-rounded masks (the simulator cannot draw them); a vehicle; and what a crowd of its plates costs. It also keeps the game's plate
-under its own (alpha 0, its children parked on a hidden frame), and by reading, `PlateBar` still finds that hidden
-health bar: a paused liquid there takes one of our 15 places, which friends' plates could then miss in a crowd.
+The test bed cannot show the order of layers: it draws frame by frame, gives a frame with `SetUsingParentLevel` one level
+more than its parent, and cannot draw masks (the test copy kept the clipping frame and set the level itself).
+
+Not yet seen in game: any of it. To look at there: a dispel's colour, shields and heal absorbs over the liquid; plates
+coming and going; the target of target; the stock styles' rounded masks; a vehicle; and what a crowd of its plates
+costs. It also keeps the game's plate under its own (alpha 0, its children parked on a hidden frame), and by reading,
+`PlateBar` still finds that hidden health bar: a paused liquid there takes one of our 15 places, which friends' plates
+could then miss in a crowd.
 
 ## Other addons' nameplates
 

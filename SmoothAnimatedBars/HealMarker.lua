@@ -1568,14 +1568,16 @@ local function BuildExternalOn(kind, bar)
         local unit, k, _, _, mirror = ns.Bars.External(bar)
         return unit == "player" and k == kind and not mirror and ns.Bars.IsLive(bar) and base()
     end
-    local _, _, _, mask = ns.Bars.External(bar)
-    local function up() return (select(3, ns.Bars.External(bar))) or 1 end
+    local _, _, _, mask, _, layered = ns.Bars.External(bar)
+    -- On a layered bar (Bars.lua, External.Square) it is laid out as on a raid-style frame, at the bar's own level.
+    local function up() return layered and 0 or (select(3, ns.Bars.External(bar))) or 1 end
     local function max()
         if kind == "health" then return UnitHealthMax("player") end
         return UnitPowerMax("player", MANA)
     end
     extra[bar] = BuildOn(bar, want, kind == "health" and ns.Heals.Player or ns.Heals.Mana, visible,
-        "other addon's " .. (kind == "health" and "health" or "power"), { mask = mask, up = up, max = max })
+        "other addon's " .. (kind == "health" and "health" or "power"), { mask = mask, up = up, max = max },
+        layered and { raid = true } or nil)
 end
 
 local function BuildExternal()

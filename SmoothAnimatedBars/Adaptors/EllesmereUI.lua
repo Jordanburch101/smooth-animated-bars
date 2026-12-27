@@ -1,10 +1,11 @@
 -- EllesmereUI (CurseForge, by Ellesmere): a suite whose Unit Frames, Raid & Party Frames and Nameplates modules replace
 -- the game's. Read from 10.2.5, not copied (all rights reserved); agent.md has what was found there.
 --
--- Unit frames: global buttons (EllesmereUIUnitFrames_Player...), each with its bars in .Health and .Power, plain
--- rectangles with their dark background on the bar itself, so the liquid goes a level above (AddBar's default). Its
--- shields are a level up too, its power bar two and its border and texts ten and more. In its stock styles (Blizzard,
--- Classic, WoW Forever) a bar can carry a rounded mask, which cuts the liquid as well.
+-- It paints on the bars' own frame level (their dark background, a dispel's colour on unit frames, tints, the mouseover
+-- highlight) and one above it (shields, heal absorbs, a dispel's colour on party frames), so the liquid is layered: at
+-- the bar's level, between its background and the rest (Bars.lua, External.Square).
+-- Unit frames: global buttons (EllesmereUIUnitFrames_Player...), each with its bars in .Health and .Power. In its stock
+-- styles (Blizzard, Classic, WoW Forever) a bar can carry a rounded mask, which cuts the liquid as well.
 -- Party frames: its header's buttons, their bars in the module's own table for each button (GetFFD).
 -- Nameplates: its enemy plates by unit token, each with .health, their texts on frames far above. Not its friends': their
 -- health percentage is a text on the bar itself, which the liquid would cover.
@@ -14,7 +15,7 @@ local _, ns = ...
 local A = ns.Adaptors
 
 local NAME = "EllesmereUI"
-local OPTIONS = { theme = "settings", level = 1, name = NAME }
+local OPTIONS = { theme = "settings", layered = true, name = NAME }
 -- Its frame's name, the unit it starts on, and our frame it stands for.
 local FRAMES = {
     { "EllesmereUIUnitFrames_Player", "player", "player" },
@@ -40,7 +41,7 @@ local masked = {} -- bar -> its options with its mask, made once
 local function OptionsFor(frame, bar)
     local mask = MaskOf(frame, bar)
     if not mask then return OPTIONS end
-    if not masked[bar] then masked[bar] = { theme = "settings", level = 1, name = NAME, mask = mask } end
+    if not masked[bar] then masked[bar] = { theme = "settings", layered = true, name = NAME, mask = mask } end
     return masked[bar]
 end
 

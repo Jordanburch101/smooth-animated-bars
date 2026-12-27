@@ -1391,6 +1391,19 @@ function Over.Apply(b)
     end
 end
 
+-- A layered bar (an adaptor's option, external.layered): the other addon paints on the bar's own frame level (a dispel's
+-- colour, a mouseover highlight), which a liquid a level up would cover. So the liquid is at the bar's level, in the
+-- layer under the bar's fill and over its background, as on the raid frames (Bars.raid.LAYERS), and cut to the bar by a
+-- square mask, motes too, its clip frame not clipping.
+function External.Square(b, textures)
+    if not b.square then
+        b.square = b.clip:CreateMaskTexture()
+        b.square:SetTexture(Bars.raid.MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        b.square:SetAllPoints(b.bar)
+    end
+    for _, t in ipairs(textures) do t:AddMaskTexture(b.square) end
+end
+
 local function NewBar(spot, bar)
     local gameW, gameH = Bars.GameSize(spot)
     local w, h = Size(bar, spot.plate and PLATE_W or spot.flat and PRD_W or gameW,
@@ -1424,8 +1437,8 @@ local function NewBar(spot, bar)
     clip:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, spill)
     clip:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", spill, -spill)
     -- A raid bar's liquid is cut by a mask (Bars.raid.MASK), and a cast bar's: a clipping frame is drawn outside the
-    -- layer sorting, and both must sort among their bar's own textures.
-    clip:SetClipsChildren(not (spot.raid or spot.cast))
+    -- layer sorting, and both must sort among their bar's own textures. So must an adaptor's layered bar (External.Square).
+    clip:SetClipsChildren(not (spot.raid or spot.cast or (spot.external and spot.external.layered)))
     clip:Hide()
     b.clip = clip
 
@@ -1480,10 +1493,17 @@ local function NewBar(spot, bar)
         -- Its colour can be secret (a health gradient from the client's curves): then the liquid is drawn white and
         -- this, tinted with the secret colour, multiplies it, as on a battleground's plates (PlateColor). Over the
         -- liquid in its own frame, so it reaches nothing of the other addon's above the bar.
-        local tint = mover:CreateTexture(nil, "OVERLAY", nil, 7)
+        local layer, sub = "OVERLAY", 7
+        if spot.external.layered then
+            layer, sub = Bars.raid.TINT_LAYER[1], Bars.raid.TINT_LAYER[2]
+            b.liquid:SetLayerMap(Bars.raid.LAYERS)
+            External.Square(b, b.liquid.textures)
+        end
+        local tint = mover:CreateTexture(nil, layer, nil, sub)
         tint:SetColorTexture(1, 1, 1, 1)
         tint:SetBlendMode("MOD")
         if b.mask then tint:AddMaskTexture(b.mask) end
+        if b.square then tint:AddMaskTexture(b.square) end
         tint:Hide()
         b.plateTint = tint
     elseif spot.raid then
@@ -1732,6 +1752,10 @@ local function NewFury(b)
         end
         f.wash:AddMaskTexture(b.mask)
         f.glow:AddMaskTexture(b.mask)
+    end
+    if b.square then
+        External.Square(b, f.liquid.textures)
+        External.Square(b, { f.wash, f.glow })
     end
     return f
 end
@@ -2179,15 +2203,26 @@ function External.SetMirror(b, on, force)
     end
 end
 
+-- How many levels above the bar a marker on it goes (Marker.lua; the heal marker on a layered bar is at the bar's own),
+-- and its liquid without one.
+function External.MarkerLevel(ext)
+    return ext.layered and 1 or ext.level or 1
+end
+
+function External.LevelOf(ext)
+    return ext.layered and 0 or ext.level or 1
+end
+
 -- One level above the bar by default (AddBar's level), as many as the addon asks for, or 0 for the bar's own level. At
 -- the bar's own level the bar's background, a texture on the bar itself, drew over the liquid (seen in game on Frames
 -- Forever's bars, dark at 80%: the liquid showed dim), as the plates' did. The addon's text and heal prediction on
 -- frames higher up stay over it. A target health bar with the DoT marker on it has the marker at that level and its
--- liquid one more up, over the marker (Over.Raise says why). So does a nameplate's.
+-- liquid one more up, over the marker (Over.Raise says why). So does a nameplate's. A layered bar's (External.Square)
+-- marker needs a level of its own too, as its frames clip.
 function External.Raise(b)
-    local up = b.spot.external.level or 1
+    local up = External.LevelOf(b.spot.external)
     if Over.bars[b.bar] and (b.spot.unit == "target" or b.spot.nameplate) and b.spot.kind == "health" then
-        up = up + Over.RAISE
+        up = External.MarkerLevel(b.spot.external) + Over.RAISE
     end
     if up <= 0 then
         b.raisedOn = nil
@@ -3466,7 +3501,8 @@ function Bars.AddBar(bar, unit, kind, options, key)
     if new then
         -- Its frame before NewBar, which colours it: with externalColors on that asks for the frame's colour (a bar
         -- handed over with it on failed to set up, and kept its own fill, seen in game after a /reload).
-        spot = { key = key, optional = true, external = { mask = options.mask }, unit = unit, kind = kind,
+        spot = { key = key, optional = true, unit = unit, kind = kind,
+                 external = { mask = options.mask, layered = key ~= "externalBars" and options.layered or nil },
                  adapter = key ~= "externalBars" or nil, frame = External.FrameOf(unit) }
         b = NewBar(spot, bar)
         bars[spot] = b
@@ -3549,13 +3585,13 @@ function Bars.ExternalsAllowed()
     return ns.Core.Get("externalBars") and true or false
 end
 
--- Another addon's bar, if added and not removed: its unit, kind, levels above the bar, mask and whether it fills from
--- the right (for the heal marker on it, HealMarker.lua).
+-- Another addon's bar, if added and not removed: its unit, kind, levels above the bar (for a marker on it), mask,
+-- whether it fills from the right and whether it is layered (for the markers on it, HealMarker.lua and Marker.lua).
 function Bars.External(bar)
     local spot = externals[bar]
     if not spot or spot.removed then return nil end
     local ext, b = spot.external, bars[spot]
-    return spot.unit, spot.kind, ext.level or 1, b.mask, b.mirror or false
+    return spot.unit, spot.kind, External.MarkerLevel(ext), b.mask, b.mirror or false, ext.layered or false
 end
 
 -- The secret colour another addon's bar shows through its tint, as { r, g, b }, or nil when its colour is readable or
