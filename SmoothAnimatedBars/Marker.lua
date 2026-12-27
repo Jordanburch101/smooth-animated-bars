@@ -608,7 +608,7 @@ local function SetMirror(m, on)
     m.mirror = on
     if m.proxy.SetReverseFill then m.proxy:SetReverseFill(on) end
     local bar, edge = m.bar, m.proxy:GetStatusBarTexture()
-    local spill = m.spec.plate and 0 or SPILL
+    local spill = (m.spec.plate or m.spec.layered) and 0 or SPILL
     m.clip:ClearAllPoints()
     if on then
         m.clip:SetPoint("TOPLEFT", bar, "TOPLEFT", -spill, spill)
