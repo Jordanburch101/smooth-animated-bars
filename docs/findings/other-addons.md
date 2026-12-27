@@ -121,7 +121,10 @@ layer, then sublevel) showed a colour laid as the party's dispel colour, one as 
 highlight all over the liquid, and a made-up DoT on the target under them. It shows our levels and layers are as meant,
 not that the client sorts so. The clipping frames were kept there for want of masks.
 
-Not yet seen in game: any of it. To look at there: first a DoT, then two, on its target (the health's
+Seen in game (EllesmereUI 10.2.5, one unit frame, out of combat): health and power with the liquid at the bar's own
+level, over the dark background and under the name, percentage and border, its front where the percentage says.
+
+Not yet seen in game: the rest. To look at there: first a DoT, then two, on its target (the health's
 front must lie over them); a dispel's colour, shields and heal absorbs over the liquid; plates
 coming and going; the target of target; the stock styles' rounded masks; a vehicle; and what a crowd of its plates
 costs.
