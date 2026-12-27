@@ -7882,6 +7882,26 @@ check(eu.eval("(__ns.Bars.External(__euiData[__eM].health))") == "party2"
 eu.execute("__settings.partyHealth:SetValue(false)")
 run(eu, 0.3)
 check(eu.eval("(select(2, __liquid(__euiData[__eM].health)))") == 0, "off with our party health setting")
+# IsVisible can come back secret. The mock lets a truth test on one through, so the helper is asked for what it returns:
+# a plain true, for a secret true or false alike.
+sv = session("{ setupDone = true, heals = false }", EUI_ON + EUI)
+sv.execute("""__euiBuild()
+    __units.party1 = { isOtherPlayer = true, class = 'MAGE', name = 'Alys' }
+    __eM = __euiButton('party1'); EllesmereUI._ModuleNS.EllesmereUIRaidFrames._partyAllButtons[1] = __eM
+    local d = __euiData[__eM]
+    function __eM:IsVisible() return __secret(true) end
+    function d.power:IsVisible() return __secret(true) end""")
+run(sv, 1.2)
+check(sv.eval("__ns.Adaptors.Shown(__eM) == true and __ns.Adaptors.Shown({ IsVisible = function() return false end }) == false")
+      and sv.eval("SmoothAnimatedBars.HasBar(__euiData[__eM].health)") and sv.eval("SmoothAnimatedBars.HasBar(__euiData[__eM].power)"),
+      "a secret answer to whether they show is taken as shown")
+# One look failing does not stop the others.
+sv.execute("""EllesmereUI._ModuleNS.EllesmereUIRaidFrames.GetFFD = function() error('gone') end
+    __settings.plateHealth:SetValue(true)
+    __units.nameplate1 = { reaction = 2 }; __e1 = __euiPlate('plates', 'nameplate1')""")
+run(sv, 2.4)
+check(sv.eval("SmoothAnimatedBars.HasBar(__e1.health)") and sum("gone" in m for m in chat(sv)) == 1,
+      "its party's look failing is said once, and its plates still get it")
 # Nameplates: only with our nameplates on, at once for a new one, each side with its own setting.
 eu.execute("__units.nameplate1 = { reaction = 2 }; __e1 = __euiPlate('plates', 'nameplate1')")
 run(eu, 1.2)

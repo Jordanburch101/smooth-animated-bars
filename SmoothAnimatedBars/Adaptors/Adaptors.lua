@@ -34,6 +34,13 @@ function Adaptors.Unit(v)
     return type(v) == "string" and not (issecretvalue and issecretvalue(v)) and v ~= "" and v or nil
 end
 
+-- Whether a region shows. The client can answer with a secret (never tested): taken as shown, as Bars.lua's Sight does.
+function Adaptors.Shown(region)
+    local v = region:IsVisible()
+    if issecretvalue and issecretvalue(v) then return true end
+    return v and true or false
+end
+
 -- Hands one bar over, with the on/off setting, colour and effects of our frame it stands for (frame: "player",
 -- "target", "focus", "pet", "tot", "party", or "plate" for an enemy's nameplate; Bars.AddBar's key) rather than the Other
 -- Addons' Bars setting: to the player these are still their unit frames. options as AddBar's; theme "settings" gives it

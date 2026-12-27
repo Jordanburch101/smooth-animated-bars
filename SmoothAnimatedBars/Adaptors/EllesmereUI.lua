@@ -64,12 +64,12 @@ local function LookParty(self)
     if not (buttons and type(dataOf) == "function") then return end
     for _, button in ipairs(buttons) do
         -- One showing nobody is left as it was: the header gives it a member again, or none.
-        local unit = button.GetAttribute and button:IsVisible() and A.Unit(button:GetAttribute("unit"))
+        local unit = button.GetAttribute and A.Shown(button) and A.Unit(button:GetAttribute("unit"))
         local data = unit and A.Table({ dataOf(button) }, 1)
         if data then
             local health, power = A.Bar(data, "health"), A.Bar(data, "power")
             if health then A.Hand(self, health, unit, "health", "party", OPTIONS) end
-            if power and power:IsShown() then A.Hand(self, power, unit, "power", "party", OPTIONS) end
+            if power and A.Shown(power) then A.Hand(self, power, unit, "power", "party", OPTIONS) end
         end
     end
 end
@@ -97,9 +97,9 @@ local function WatchPlates(self)
 end
 
 A.Register({ addons = { "EllesmereUIUnitFrames", "EllesmereUIRaidFrames", "EllesmereUINameplates" }, name = NAME,
-             Look = function(self)
-                 LookFrames(self)
-                 LookParty(self)
-                 WatchPlates(self)
-                 LookPlates(self)
+             Look = function(self) -- each on its own: one that fails leaves the others going
+                 A.Try(self, LookFrames)
+                 A.Try(self, LookParty)
+                 A.Try(self, WatchPlates)
+                 A.Try(self, LookPlates)
              end })

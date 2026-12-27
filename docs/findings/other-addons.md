@@ -105,7 +105,9 @@ own fill hidden.
 
 Not yet seen in game: any of it. To look at there: shields and heal absorbs, which sit at the liquid's own level (one
 over the bar), so which draws on top is not known; plates coming and going; the target of target; the stock styles'
-rounded masks (the simulator cannot draw them); a vehicle; and what a crowd of its plates costs.
+rounded masks (the simulator cannot draw them); a vehicle; and what a crowd of its plates costs. It also keeps the game's plate
+under its own (alpha 0, its children parked on a hidden frame), and by reading, `PlateBar` still finds that hidden
+health bar: a paused liquid there takes one of our 15 places, which friends' plates could then miss in a crowd.
 
 ## Other addons' nameplates
 
