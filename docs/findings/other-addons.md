@@ -42,6 +42,28 @@ liquid pauses like a hidden one. A faded marker pauses rather than hides: hidden
 fade-in replayed a meal's release and grew the DoTs in from nothing (a review caught it). While faded it drops landings
 and ticks (`calm`), and a buff reached meanwhile sates the bar quietly (`Bars.Sate`).
 
+A secret colour's `MOD` tint takes no alpha (PR #14, reported with FlareUI 7.2.6): on a frame faded out it stayed over
+the world as a coloured box, while the liquid under it faded. Faded to a readable 0 the bar is `faded`, and `UpdateBar`
+hides the tint as the bar leaves sight (`ApplyColor` does not show it while `b.sight` says faded or hidden, and gives it
+back when the bar is seen again). FlareUI fades its frames by its Show conditions, an alpha from a `UnitHealthPercent`
+curve (`Modules/Visibility.lua`, `UnitApplier`), so secret: `Sight` takes it as shown. On another addon's unit frame bar
+(`spot.external`, not `spot.nameplate`) whose effective alpha is secret, a secret colour gets no tint and the liquid a
+readable stand-in (`External.AlphaSecret`, `External.StandIn`): a player's class colour, a mob's reaction colour, a power
+bar its power type's (`GameColor`). A secret alpha is not always a faded bar (FlareUI's range check can make it secret
+at full strength in combat), so the stand-in is the colour such a bar mostly has.
+
+A refused `GetEffectiveAlpha` counts as a secret one: the client refuses it on a frame whose own alpha is secret (seen in
+`/sab raid` reports), and whether it does on a bar inside a faded frame is not known. The tint is looked at on every
+update out of sight, as a bar added again while faded had it shown.
+
+Seen in game (FlareUI 7.2.6, the player frame faded by its Show conditions): the box gone with the first version of
+the fix, which took the class colour on every bar with a secret alpha. This version was run with the real FlareUI
+(7.2.5, Tint Health and Missing Health) in the simulated client of Road to Sixty's test bed, with the client's secrecy
+added by hand: no box with the alpha refused or secret, at a readable 0, or with Other Addons' Bars turned off and on
+while faded. The cost there: with both settings on, the health shows the class colour, not FlareUI's tint, while the
+frame is visible too. Not yet seen in game: this version, the power bar's and a mob's stand-in, and a frame buffer
+(`SetIsFrameBuffer`), which might fade the tint with the bar and keep the exact colour.
+
 Not yet seen in game. Aura timers (issue #13, found in game by a DoT timer addon's author): addons show a target's
 debuffs only through the game's `CustomAuraContainerTemplate`, whose buttons drive the bar handed to `SetDurationBar`,
 and once an aura is assigned the button and everything in it are forbidden (our liquid's frames too: "calling
