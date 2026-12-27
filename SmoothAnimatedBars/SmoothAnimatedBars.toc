@@ -28,6 +28,7 @@ CastBar.lua
 SelfProbe.lua
 Adaptors\Adaptors.lua
 Adaptors\ClassicUIForever.lua
+Adaptors\EllesmereUI.lua
 SmoothAnimatedBars.lua
 Options.lua
 Preview.lua

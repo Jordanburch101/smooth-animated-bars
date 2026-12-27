@@ -94,6 +94,19 @@ the bar's. A bar's `spot.frame` is set before `NewBar` colours it: set after, a 
 
 Seen in game and right on FlareUI's bars after that.
 
+EllesmereUI's (`Adaptors/EllesmereUI.lua`, read from 10.2.5; its fields are in `agent.md`) covers three of its modules:
+unit frames, party and enemy nameplates. Its plates go in with our key `plate`, so they follow our own nameplate
+settings. A new bar whose setting is off is not handed over at all (`Adaptors.Hand`), so nothing is built for it.
+
+Seen in Road to Sixty's test bed with the real EllesmereUI (the simulated client, health readable, nameplates made up
+by the test, as the simulator has none): its player, target, focus and pet, five party frames and three enemy plates,
+each with the liquid to the right level over its own dark background, under its borders, names and percentages, and its
+own fill hidden.
+
+Not yet seen in game: any of it. To look at there: shields and heal absorbs, which sit at the liquid's own level (one
+over the bar), so which draws on top is not known; plates coming and going; the target of target; the stock styles'
+rounded masks (the simulator cannot draw them); a vehicle; and what a crowd of its plates costs.
+
 ## Other addons' nameplates
 
 *Where:* `Bars.lua`, `Bars.AddBar` (`External.BadPlate`, `CountPlates`, `plateBy`), `Bars.ExternalPlates`;

@@ -84,3 +84,25 @@ So the adaptor hands over the health and power bars at level 0, with no mask and
 numbers over it. Not yet seen: power with something in it (the rage was empty) and the fury, the target, focus and
 targets of target, the target's health with the DoT marker (the liquid goes a level up and may then tie with its art),
 the pet's unmasked bars, the party as members join and leave, and a vehicle.
+
+### EllesmereUI (`EllesmereUI.lua`)
+
+CurseForge, author Ellesmere, all rights reserved. Read from 10.2.5. Folders: `EllesmereUIUnitFrames`,
+`EllesmereUIRaidFrames` and `EllesmereUINameplates`, each its own module over the shared `EllesmereUI`.
+
+- Unit frames: global buttons (`EllesmereUIUnitFrames_Player`, `_Target`, `_Focus`, `_Pet`, `_TargetTarget`,
+  `_FocusTarget`), each with `.Health` and `.Power`, the unit it shows now in `_euiUnit` (the vehicle in one). A bar's
+  dark background is a texture on the bar, so the liquid goes one level up. Its shields and heal absorbs are one up
+  too, its power bar two, its border and texts ten and more. Its stock styles (Blizzard, Classic, WoW Forever) can put
+  a rounded mask on a bar (`_blizzMask`), which is handed over as `mask`; a mirrored small frame (`_blizzMirror`) has
+  it off.
+- Party: `EllesmereUI._ModuleNS.EllesmereUIRaidFrames` holds `_partyAllButtons` and `GetFFD(button)`, a button's own
+  table with `.health` and `.power`. Only buttons that show somebody are handed over, and a power bar only while shown.
+  The player's own button is one of them.
+- Nameplates: `EllesmereNameplates_NS.plates[token].health`, enemies only. A friend's health percentage is a text on
+  the bar itself, which the liquid would cover, so friends' plates are left alone. A new plate is looked at the moment
+  after `NAME_PLATE_UNIT_ADDED`, not up to a second later.
+
+Not covered: its raid groups, its Resource Bars module, Hide Empty Power Bar's second, taller health bar (target and
+focus, off by default), rounded corners (off by default: the liquid stays square), and bars set to fill upwards (`AddBar`
+declines them). Most on Screen counts only the game's own plates.

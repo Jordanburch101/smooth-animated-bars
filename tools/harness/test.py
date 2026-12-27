@@ -7782,6 +7782,136 @@ run(piece, 1.2)
 check(piece.eval("SmoothAnimatedBars.HasBar(__cP)") and piece.eval("(select(2, __liquid(__cP)))") > 0,
       "its standalone unit frames piece is looked for too")
 
+print("== EllesmereUI (Adaptors/EllesmereUI.lua)")
+# Its frames as 10.2.5 builds them: global unit buttons with .Health and .Power, party buttons whose bars are in the
+# module's own table for each (GetFFD), and nameplates by token in its nameplate module's table.
+EUI = """
+    function __euiBar(parent, w, h, level, r, g, b)
+        local bar = CreateFrame("StatusBar", nil, parent)
+        bar.w, bar.h, bar.level = w, h, level
+        bar:SetStatusBarTexture(bar:CreateTexture(nil, "ARTWORK"))
+        bar:SetMinMaxValues(0, __secret()); bar:SetValue(__secret())
+        bar:SetStatusBarColor(r, g, b)
+        return bar
+    end
+    function __euiFrame(name, unit)
+        local f = CreateFrame("Button", name, UIParent)
+        _G[name] = f
+        f._euiUnit, f._euiBaseUnit = unit, unit
+        f.Health, f.Power = __euiBar(f, 181, 46, 5, 0.9, 0.5, 0.7), __euiBar(f, 181, 6, 7, 0, 0.5, 1)
+        return f
+    end
+    function __euiBuild()
+        __eP, __eT = __euiFrame("EllesmereUIUnitFrames_Player", "player"), __euiFrame("EllesmereUIUnitFrames_Target", "target")
+        __eF, __ePet = __euiFrame("EllesmereUIUnitFrames_Focus", "focus"), __euiFrame("EllesmereUIUnitFrames_Pet", "pet")
+        __eTot = __euiFrame("EllesmereUIUnitFrames_TargetTarget", "targettarget")
+    end
+    -- As its raid module: the buttons, and a weak table with each one's bars.
+    __euiData = {}
+    function __euiButton(unit)
+        local b = CreateFrame("Button", nil, UIParent)
+        b.attributes = { unit = unit }
+        function b:GetAttribute(k) return self.attributes[k] end
+        __euiData[b] = { health = __euiBar(b, 125, 59, 5, 0.2, 0.7, 0.9), power = __euiBar(b, 125, 4, 6, 0, 0.5, 1) }
+        __euiData[b].power:Hide()
+        return b
+    end
+    EllesmereUI = { _ModuleNS = { EllesmereUIRaidFrames = {
+        GetFFD = function(b) return __euiData[b] end, _partyAllButtons = {} } } }
+    EllesmereNameplates_NS = { plates = {}, friendlyPlates = {} }
+    function __euiPlate(side, token)
+        local p = CreateFrame("Frame", nil, UIParent)
+        p.health = __euiBar(p, 150, 17, 10, 0.8, 0.2, 0.2)
+        EllesmereNameplates_NS[side][token] = p
+        return p
+    end
+"""
+EUI_ON = "__addons.EllesmereUIUnitFrames = true; __addons.EllesmereUIRaidFrames = true; __addons.EllesmereUINameplates = true"
+eu = session("{ setupDone = true, heals = false, dots = false, manaBuild = false }", EUI_ON + EUI)
+eu.execute("__euiBuild()")
+run(eu, 1.2)
+for bar, what in [("__eP.Health", "player health"), ("__eP.Power", "player power"), ("__eT.Health", "target health"),
+                  ("__eF.Health", "focus health"), ("__ePet.Health", "pet health"), ("__eTot.Health", "target of target health")]:
+    n, shown, alpha, masked, free = eu.eval(f"__liquid({bar})")
+    check(shown > 0 and alpha == 0 and masked == 0, f"its {what} gets the liquid, its fill hidden, no mask ({shown}/{n})")
+check(eu.eval("""(function()
+    local _, clip = __ours(__eP.Health)
+    return not clip.useParentLevel and clip.level == 6 and clip.points.TOPLEFT.y == 0
+end)()"""), "a level above the bar, over its dark background, and under its power bar, border and texts")
+r, g, b = eu.eval("__tint(__eP.Health)")
+check(r > b > g, f"with Game Colour, the colour it gives its bar ({r:.2f}, {g:.2f}, {b:.2f})")
+eu.execute("__settings.healthColor:SetValue('arcane')")
+run(eu, 0.3)
+check(eu.eval("__ns.Bars.Liquid(__eP.Health).theme.fillA[1]") == eu.eval("__ns.Bars.Liquid(PlayerFrame.healthbar).theme.fillA[1]"),
+      "and the theme picked for our player frame's health")
+eu.execute("__settings.playerHealth:SetValue(false)")
+run(eu, 1.2)
+check(eu.eval("(select(2, __liquid(__eP.Health)))") == 0 and eu.eval("__eP.Health.fill.alpha") == 1
+      and eu.eval("(select(2, __liquid(__eP.Power)))") > 0, "off with our player health setting, its own fill back")
+eu.execute("__settings.playerHealth:SetValue(true); __eP._euiUnit = 'vehicle'")
+run(eu, 1.2)
+check(eu.eval("(__ns.Bars.External(__eP.Health))") == "vehicle", "in a vehicle the player's bars follow it")
+eu.execute("__eP._euiUnit = 'player'")
+# A stock style's rounded mask cuts the liquid too, but not on a small frame it draws mirrored.
+st = session("{ setupDone = true, heals = false }", EUI_ON + EUI)
+st.execute("""__euiBuild()
+    __mask = __eP.Health:CreateMaskTexture(); __eP.Health._blizzMask = __mask
+    __eTot.Health._blizzMask = __eTot.Health:CreateMaskTexture(); __eTot._blizzMirror = true""")
+run(st, 1.2)
+n, shown, alpha, masked, free = st.eval("__liquid(__eP.Health)")
+check(masked > 0 and st.eval("(select(4, __liquid(__eTot.Health)))") == 0,
+      f"in its stock styles the bar's rounded mask cuts the liquid, one drawn mirrored has none ({masked})")
+# Party buttons: each follows its header's member, the power bar only while its module shows it.
+eu.execute("""
+    __units.party1 = { isOtherPlayer = true, class = 'MAGE', name = 'Alys' }
+    __units.party2 = { isOtherPlayer = true, class = 'WARRIOR', name = 'Borin' }
+    __eM, __eEmpty = __euiButton('party1'), __euiButton(nil)
+    __eEmpty:Hide()
+    local all = EllesmereUI._ModuleNS.EllesmereUIRaidFrames._partyAllButtons
+    all[1], all[2] = __eM, __eEmpty""")
+run(eu, 1.2)
+check(eu.eval("(select(2, __liquid(__euiData[__eM].health)))") > 0
+      and eu.eval("(__ns.Bars.External(__euiData[__eM].health))") == "party1"
+      and not eu.eval("SmoothAnimatedBars.HasBar(__euiData[__eM].power)")
+      and not eu.eval("SmoothAnimatedBars.HasBar(__euiData[__eEmpty].health)"),
+      "a party member's health gets it; a power bar it hides and a button with nobody are left alone")
+eu.execute("__eM.attributes.unit = 'party2'; __euiData[__eM].power:Show()")
+run(eu, 1.2)
+check(eu.eval("(__ns.Bars.External(__euiData[__eM].health))") == "party2"
+      and eu.eval("(select(2, __liquid(__euiData[__eM].power)))") > 0, "given another member it follows, its power too once shown")
+eu.execute("__settings.partyHealth:SetValue(false)")
+run(eu, 0.3)
+check(eu.eval("(select(2, __liquid(__euiData[__eM].health)))") == 0, "off with our party health setting")
+# Nameplates: only with our nameplates on, at once for a new one, each side with its own setting.
+eu.execute("__units.nameplate1 = { reaction = 2 }; __e1 = __euiPlate('plates', 'nameplate1')")
+run(eu, 1.2)
+check(not eu.eval("SmoothAnimatedBars.HasBar(__e1.health)"), "nameplates off: its plates are not touched, no liquid built")
+eu.execute("__settings.plateHealth:SetValue(true)")
+run(eu, 1.2)
+check(eu.eval("(select(2, __liquid(__e1.health)))") > 0, "Enemy Nameplates on: its enemy plates get it")
+eu.execute("""__units.nameplate2 = { reaction = 2 }; __e2 = __euiPlate('plates', 'nameplate2')
+    __units.nameplate3 = { friendly = true, reaction = 5 }; __e3 = __euiPlate('friendlyPlates', 'nameplate3')
+    __fire('NAME_PLATE_UNIT_ADDED', 'nameplate2')""")
+run(eu, 0.1)
+check(eu.eval("(select(2, __liquid(__e2.health)))") > 0 and not eu.eval("SmoothAnimatedBars.HasBar(__e3.health)"),
+      "one that appears gets it at once, not at the next look")
+eu.execute("__settings.plateFriendly:SetValue(true)")
+run(eu, 1.2)
+check(not eu.eval("SmoothAnimatedBars.HasBar(__e3.health)"),
+      "a friend's is left alone, whose health text is on the bar itself")
+eu.execute("EllesmereNameplates_NS.plates.nameplate1 = nil; EllesmereNameplates_NS.plates.nameplate7 = __e1; __units.nameplate7 = { reaction = 2 }")
+run(eu, 1.2)
+check(eu.eval("(__ns.Bars.External(__e1.health))") == "nameplate7", "a plate reused for another mob follows its token")
+# Fields that are gone or changed: nothing found, nothing said.
+eu.execute("""EllesmereUI._ModuleNS = 5; EllesmereNameplates_NS = nil; EllesmereUIUnitFrames_Pet.Health = 'gone'
+    EllesmereUIUnitFrames_Focus = nil""")
+run(eu, 1.2)
+check(not any("Error" in m or "EllesmereUI" in m for m in chat(eu)), "no errors, also with its fields gone")
+off = session("{ setupDone = true }", EUI)
+off.execute("__euiBuild()")
+run(off, 1.2)
+check(not off.eval("SmoothAnimatedBars.HasBar(__eP.Health)"), "without EllesmereUI loaded, nothing is looked for")
+
 print("== animation speed and wave intensity")
 sp = session("{ setupDone = true }")
 run(sp, 0.5)

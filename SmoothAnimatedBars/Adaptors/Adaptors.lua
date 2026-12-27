@@ -35,17 +35,30 @@ function Adaptors.Unit(v)
 end
 
 -- Hands one bar over, with the on/off setting, colour and effects of our frame it stands for (frame: "player",
--- "target", "focus", "pet", "tot" or "party"; Bars.AddBar's key) rather than the Other Addons' Bars setting: to the
--- player these are still their unit frames. options as AddBar's; theme "settings" gives it our colour settings.
+-- "target", "focus", "pet", "tot", "party", or "plate" for an enemy's nameplate; Bars.AddBar's key) rather than the Other
+-- Addons' Bars setting: to the player these are still their unit frames. options as AddBar's; theme "settings" gives it
+-- our colour settings.
 -- An error is reported once per adaptor and the look carries on.
 -- A bar the other addon handed over itself (it has taken up AddBar) is its own to look after, removed or not: taking
 -- it back each look would undo its RemoveBar and swap its options for ours every second. A bar whose liquid failed is
--- left on its own fill: handing it over again each look would flicker it.
+-- left on its own fill: handing it over again each look would flicker it. A bar whose setting is off is not handed
+-- over until it is on (its liquid would be built for nothing: nameplates start off); one already handed over still
+-- follows its unit.
 function Adaptors.Hand(adaptor, bar, unit, kind, frame, options)
     local by = ns.Bars.HandedBy(bar)
     if by == "addon" or by == "failed" then return end
     local key = frame .. (kind == "health" and "Health" or "Power")
+    if not by and not ns.Core.Get(key) then return end
     local ok, err = pcall(ns.Bars.AddBar, bar, unit, kind, options, key)
+    if not ok and not adaptor.reported then
+        adaptor.reported = true
+        ns.Core.Print(adaptor.name .. "'s bars: " .. tostring(err))
+    end
+end
+
+-- One of an adaptor's looks, an error in it reported once.
+function Adaptors.Try(adaptor, look)
+    local ok, err = pcall(look, adaptor)
     if not ok and not adaptor.reported then
         adaptor.reported = true
         ns.Core.Print(adaptor.name .. "'s bars: " .. tostring(err))
@@ -55,13 +68,7 @@ end
 local function LookAll()
     if not ns.Core.ready then return end
     for _, adaptor in ipairs(Adaptors.list) do
-        if adaptor.on then
-            local ok, err = pcall(adaptor.Look, adaptor)
-            if not ok and not adaptor.reported then
-                adaptor.reported = true
-                ns.Core.Print(adaptor.name .. "'s bars: " .. tostring(err))
-            end
-        end
+        if adaptor.on then Adaptors.Try(adaptor, adaptor.Look) end
     end
 end
 Adaptors.LookAll = LookAll

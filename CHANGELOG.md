@@ -4,7 +4,11 @@ Player-facing notes for each release. Write for players: what they can now
 do or see, and what was broken and now works. Leave out internal changes.
 Sections are `### New` and `### Fixed`; skip one that would be empty.
 
-## 1.18.1
+## 1.19.0
+
+### New
+- EllesmereUI's unit frames, party frames and enemy nameplates get the liquid,
+  under each frame's own settings.
 
 ### Fixed
 - A coloured box no longer stays where another addon's unit frame was after
