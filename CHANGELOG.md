@@ -8,7 +8,8 @@ Sections are `### New` and `### Fixed`; skip one that would be empty.
 
 ### New
 - EllesmereUI's unit frames, party frames and enemy nameplates get the liquid,
-  under each frame's own settings.
+  under each frame's own settings. For its nameplates, turn on Enemy
+  Nameplates.
 
 ### Fixed
 - A coloured box no longer stays where another addon's unit frame was after

@@ -224,8 +224,9 @@ Unit frame addons that replace the game's frames, tested in game. Use one at a t
 *   **[FlareUI](https://www.curseforge.com/wow/addons/flareui)** by Malkkav and the FlareUI team, built in since FlareUI 6.10: its player, target, focus, pet and target of target frames, its party's health and its Resource Bars. Its heals and shields stay on top, and its round portrait style shapes the liquid.
 *   **[Frames Forever](https://www.curseforge.com/wow/addons/frames-forever)** by Halfdays, built in since Frames Forever 1.4.3: its health and power bars, flowing the other way on bars that show health lost, with your DoTs on its target.
 *   **[ClassicUI Forever](https://www.curseforge.com/wow/addons/classicui-forever)** by justawower, from Smooth Animated Bars 1.11.0: Smooth Animated Bars finds its player, target, focus, target of target and party bars itself, under its frame art, and fits your pet's bars to its smaller frame. Its standalone Unit Frames piece works too.
+*   **[EllesmereUI](https://www.curseforge.com/wow/addons/ellesmereui)** by Ellesmere, from Smooth Animated Bars 1.19.0: Smooth Animated Bars finds its unit frames, party frames and enemy nameplates itself, and its dispel colours, shields and mouseover highlight stay on top. Not its raid groups, Resource Bars or friendly nameplates.
 
-FlareUI's and Frames Forever's bars are on by default under Other Addons' Bars, and keep their own colours unless you tick Your Colours on Their Bars. ClassicUI Forever's follow each frame's own settings, as the game's frames do. Your heals, food, drink and mana build-up show on all of them, and your DoTs on their target with the DoT Marker on. `/sab off` turns every bar back to the game's.
+FlareUI's and Frames Forever's bars are on by default under Other Addons' Bars, and keep their own colours unless you tick Your Colours on Their Bars. ClassicUI Forever's and EllesmereUI's follow each frame's own settings, as the game's frames do (for EllesmereUI's nameplates, turn on Enemy Nameplates). Your heals, food, drink and mana build-up show on all of them, and your DoTs on their target with the DoT Marker on. `/sab off` turns every bar back to the game's.
 
 **Using another unit frame addon?** If it replaces the game's frames, the liquid has nowhere to show until it hands its bars over. Point its author to the [For addon authors](https://github.com/Jordanburch101/smooth-animated-bars#for-addon-authors) section of the README: it takes a few lines.
 
@@ -278,7 +279,7 @@ _The editor: every frame on one screen. Click one to change it._
 *   The liquid comes from [Smooth Experience Bar](https://www.curseforge.com/wow/addons/smooth-experience-bar), whose look is based on the [Luxthos Experience Bar](https://wago.io/LuxthosExperienceBar) WeakAura by Luxthos & Daemoos.
 *   The DoT tracking is ported from DoesItDie by JoeGG (MIT licence), which worked out how to follow your DoTs on WoW Forever.
 *   The art is the game's own, the poison skulls too.
-*   Thanks to Malkkav and the FlareUI team for building Smooth Animated Bars into FlareUI, with care for its heals, shields and portrait styles, and to Halfdays, whose Frames Forever asked for a way in and was the first to use it. ClassicUI Forever's classic frames are justawower's work.
+*   Thanks to Malkkav and the FlareUI team for building Smooth Animated Bars into FlareUI, with care for its heals, shields and portrait styles, and to Halfdays, whose Frames Forever asked for a way in and was the first to use it. ClassicUI Forever's classic frames are justawower's work, and EllesmereUI is Ellesmere's.
 
 Open source under the MIT licence: [source, issues and licence on GitHub](https://github.com/Jordanburch101/smooth-animated-bars).
 

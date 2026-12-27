@@ -121,12 +121,12 @@ layer, then sublevel) showed a colour laid as the party's dispel colour, one as 
 highlight all over the liquid, and a made-up DoT on the target under them. It shows our levels and layers are as meant,
 not that the client sorts so. The clipping frames were kept there for want of masks.
 
-Seen in game (EllesmereUI 10.2.5, one unit frame, out of combat): health and power with the liquid at the bar's own
-level, over the dark background and under the name, percentage and border, its front where the percentage says.
+Seen in game and right (EllesmereUI 10.2.5, by the addon's author): health and power with the liquid at the bar's own level,
+over the dark background and under the name, percentage and border; one and two DoTs on its target, the health's front
+over them; in a party a dispel's colour, a shield and a heal absorb over the liquid; its nameplates with and without a
+DoT, moused over, coming and going; food and heals under the health.
 
-Not yet seen in game: the rest. To look at there: first a DoT, then two, on its target (the health's
-front must lie over them); a dispel's colour, shields and heal absorbs over the liquid; plates
-coming and going; the target of target; the stock styles' rounded masks; a vehicle; and what a crowd of its plates
+Not yet seen in game: the target of target, the stock styles' rounded masks, a vehicle, and what a crowd of its plates
 costs.
 
 The game's plate stays under another addon's, out of sight (EllesmereUI: alpha 0, its children parked on a hidden frame;

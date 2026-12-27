@@ -348,9 +348,13 @@ Unit frame addons that replace the game's frames, tested in game. Use one at a t
 - **[ClassicUI Forever](https://www.curseforge.com/wow/addons/classicui-forever)** by justawower, from Smooth Animated
   Bars 1.11.0: Smooth Animated Bars finds its player, target, focus, target of target and party bars itself, under
   its frame art, and fits your pet's bars to its smaller frame. Its standalone Unit Frames piece works too.
+- **[EllesmereUI](https://www.curseforge.com/wow/addons/ellesmereui)** by Ellesmere, from Smooth Animated Bars 1.19.0: Smooth
+  Animated Bars finds its unit frames, party frames and enemy nameplates itself, and its dispel colours, shields and
+  mouseover highlight stay on top. Not its raid groups, Resource Bars or friendly nameplates.
 
 FlareUI's and Frames Forever's bars are on by default under Other Addons' Bars, and keep their own colours unless you
-tick Your Colours on Their Bars. ClassicUI Forever's follow each frame's own settings, as the game's frames do. Your
+tick Your Colours on Their Bars. ClassicUI Forever's and EllesmereUI's follow each frame's own settings, as the game's
+frames do (for EllesmereUI's nameplates, turn on Enemy Nameplates). Your
 heals, food, drink and mana build-up show on all of them, and your DoTs on their target with the DoT Marker on.
 
 Using another unit frame addon? Point its author to For addon authors below: it takes a few lines.
@@ -461,7 +465,7 @@ Install it from CurseForge, or download the zip from the
   target's health bar is its too.
 - **Other unit frame addons:** thanks to Malkkav and the FlareUI team for building Smooth Animated Bars into FlareUI,
   with care for its heals, shields and portrait styles, and to Halfdays, whose Frames Forever asked for a way in and
-  was the first to use it. ClassicUI Forever's classic frames are justawower's work.
+  was the first to use it. ClassicUI Forever's classic frames are justawower's work, and EllesmereUI is Ellesmere's.
 - **The art** is the game's own: the addon's icon (Greater Nether Essence), the kill icon's skull, the poison
   skulls, and the unit frames in the images above, captured in game.
 
