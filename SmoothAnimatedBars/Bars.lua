@@ -1392,9 +1392,18 @@ function Over.Apply(b)
 end
 
 -- A layered bar (an adaptor's option, external.layered): the other addon paints on the bar's own frame level (a dispel's
--- colour, a mouseover highlight), which a liquid a level up would cover. So the liquid is at the bar's level, in the
--- layer under the bar's fill and over its background, as on the raid frames (Bars.raid.LAYERS), and cut to the bar by a
--- square mask, motes too, its clip frame not clipping.
+-- colour, a mouseover highlight), which a liquid a level up would cover. So everything of ours is at the bar's level, in
+-- the layers over the bar's background and under its fill, as on the raid frames (Bars.raid.LAYERS), and cut to the bar by
+-- a square mask, motes too, its clip frame not clipping. From the top: the tint of a secret colour ARTWORK -6, every
+-- liquid's motes ARTWORK -8 and -7, the health's or power's liquid BORDER 3..7, and under it the markers' (Marker.lua,
+-- HealMarker.lua): UNDER[2] BORDER -2..2 and UNDER[1] BORDER -7..-3.
+Bars.layers = {
+    LIQUID = { ARTWORK = { "BORDER", 0 }, OVERLAY = { "ARTWORK", -11 } },
+    TINT = { "ARTWORK", -6 },
+    UNDER = { { ARTWORK = { "BORDER", -10 }, OVERLAY = { "ARTWORK", -11 } },
+              { ARTWORK = { "BORDER", -5 }, OVERLAY = { "ARTWORK", -11 } } },
+}
+
 function External.Square(b, textures)
     if not b.square then
         b.square = b.clip:CreateMaskTexture()
@@ -1495,8 +1504,8 @@ local function NewBar(spot, bar)
         -- liquid in its own frame, so it reaches nothing of the other addon's above the bar.
         local layer, sub = "OVERLAY", 7
         if spot.external.layered then
-            layer, sub = Bars.raid.TINT_LAYER[1], Bars.raid.TINT_LAYER[2]
-            b.liquid:SetLayerMap(Bars.raid.LAYERS)
+            layer, sub = Bars.layers.TINT[1], Bars.layers.TINT[2]
+            b.liquid:SetLayerMap(Bars.layers.LIQUID)
             External.Square(b, b.liquid.textures)
         end
         local tint = mover:CreateTexture(nil, layer, nil, sub)
@@ -2203,12 +2212,7 @@ function External.SetMirror(b, on, force)
     end
 end
 
--- How many levels above the bar a marker on it goes (Marker.lua; the heal marker on a layered bar is at the bar's own),
--- and its liquid without one.
-function External.MarkerLevel(ext)
-    return ext.layered and 1 or ext.level or 1
-end
-
+-- How many levels above the bar its liquid goes with no DoT marker on it, and that marker with one.
 function External.LevelOf(ext)
     return ext.layered and 0 or ext.level or 1
 end
@@ -2217,12 +2221,13 @@ end
 -- the bar's own level the bar's background, a texture on the bar itself, drew over the liquid (seen in game on Frames
 -- Forever's bars, dark at 80%: the liquid showed dim), as the plates' did. The addon's text and heal prediction on
 -- frames higher up stay over it. A target health bar with the DoT marker on it has the marker at that level and its
--- liquid one more up, over the marker (Over.Raise says why). So does a nameplate's. A layered bar's (External.Square)
--- marker needs a level of its own too, as its frames clip.
+-- liquid one more up, over the marker (Over.Raise says why). So does a nameplate's. Not on a layered bar, where layers
+-- order the two (Bars.layers).
 function External.Raise(b)
     local up = External.LevelOf(b.spot.external)
-    if Over.bars[b.bar] and (b.spot.unit == "target" or b.spot.nameplate) and b.spot.kind == "health" then
-        up = External.MarkerLevel(b.spot.external) + Over.RAISE
+    if Over.bars[b.bar] and (b.spot.unit == "target" or b.spot.nameplate) and b.spot.kind == "health"
+        and not b.spot.external.layered then
+        up = up + Over.RAISE
     end
     if up <= 0 then
         b.raisedOn = nil
@@ -2369,13 +2374,25 @@ local function DetachPlate(token)
     end
 end
 
+-- Whether another addon draws a plate of its own over the game's (SmoothAnimatedBars.AddBar with the token, or an
+-- adaptor): the game's is hidden then, and a liquid on it would be a second one for the mob that nobody sees, built for
+-- nothing and taking one of its side's places (MAX_PLATES, MAX_FRIENDLY). Told by its bar on that token, unless hidden (kept
+-- for the next mob), or, before it is handed over, by the game's bar out of sight while others' plates are about.
+function Bars.crowd.Covered(token)
+    for b in pairs(External.plateBy[token] or External.NONE) do
+        if Sight(b.bar) ~= "hidden" then return true end
+    end
+    local bar = next(External.plateBy) and PlateBar(token)
+    return bar and Sight(bar) ~= "shown" or false
+end
+
 -- Put the liquid on a plate. True when done or not wanted (a side switched off, the player's own plate), false to try
 -- again later.
 local function AttachPlate(token)
     local side = Side(token)
     if not side then return true end
     local bar, unitFrame = PlateBar(token)
-    if not bar then return false end
+    if not bar or Bars.crowd.Covered(token) then return false end
     local b = plates[bar]
     -- The bar may still be on the books for a token whose removal came after its next use.
     if b and b.token and b.token ~= token and plateOf[b.token] == b then plateOf[b.token] = nil end
@@ -2403,7 +2420,7 @@ end
 -- without the player's DoTs if there is one, which waits in its turn.
 function Bars.crowd.MakeRoom()
     local target = Bars.crowd.Target()
-    if not (target and pending[target] and PlateBar(target)) then return end
+    if not (target and pending[target] and PlateBar(target)) or Bars.crowd.Covered(target) then return end
     local side, out = Side(target), nil
     for token, b in pairs(plateOf) do
         if b.side == side then
@@ -2423,8 +2440,8 @@ local function TryPending()
     for token, at in pairs(pending) do
         if AttachPlate(token) then
             pending[token] = nil
-        elseif now - at > PLATE_WAIT and not PlateBar(token) then
-            pending[token] = nil -- no unit frame came: a forbidden plate, or gone again
+        elseif now - at > PLATE_WAIT and (not PlateBar(token) or Bars.crowd.Covered(token)) then
+            pending[token] = nil -- no unit frame came: a forbidden plate, or gone again; or another addon's is over it
         end
     end
     if next(pending) then Bars.crowd.MakeRoom() end -- not in the loop: it adds to pending
@@ -3393,6 +3410,13 @@ function External.HasPlates()
     return false
 end
 
+-- Another addon's plate is on a token: the game's under it gives its place back (Bars.crowd.Covered).
+function External.Cover(token)
+    if (plateOf[token] or pending[token]) and Bars.crowd.Covered(token) then
+        DetachPlate(token)
+    end
+end
+
 -- A token no longer stands for this bar (a new token, or removed).
 function External.LetToken(b, unit)
     local set = unit and External.plateBy[unit]
@@ -3435,6 +3459,8 @@ function External.Drop(spot)
     SetLive(b, false)
     if b.fury then FuryOff(b) end
     External.LetToken(b, spot.unit)
+    -- The game's plate may show again now.
+    if spot.nameplate and Bars.crowd.Allows(spot.unit) then pending[spot.unit] = GetTime() end
 end
 
 -- True when the bar is taken (it shows the liquid, or will once the player allows other addons' bars), false when it
@@ -3486,6 +3512,7 @@ function Bars.AddBar(bar, unit, kind, options, key)
                 spot.frame = frame
                 bars[spot].colorIn = 0
             end
+            External.Cover(unit)
         end
         return true
     end
@@ -3522,7 +3549,10 @@ function Bars.AddBar(bar, unit, kind, options, key)
     if not new and spot.kind ~= kind and b.fury then FuryOff(b) end
     ext.theme, ext.level, ext.spill, ext.name = theme, level, spill, name
     if spot.unit ~= unit or not added then External.LetToken(b, spot.unit) end
-    if plate then External.TakeToken(b, unit) end
+    if plate then
+        External.TakeToken(b, unit)
+        External.Cover(unit)
+    end
     spot.unit, spot.kind, spot.removed, spot.slow, spot.nameplate = unit, kind, nil, slow, plate
     b.unit, b.kind, b.err = unit, kind, nil
     spot.frame = External.FrameOf(unit)
@@ -3591,7 +3621,7 @@ function Bars.External(bar)
     local spot = externals[bar]
     if not spot or spot.removed then return nil end
     local ext, b = spot.external, bars[spot]
-    return spot.unit, spot.kind, External.MarkerLevel(ext), b.mask, b.mirror or false, ext.layered or false
+    return spot.unit, spot.kind, External.LevelOf(ext), b.mask, b.mirror or false, ext.layered or false
 end
 
 -- The secret colour another addon's bar shows through its tint, as { r, g, b }, or nil when its colour is readable or

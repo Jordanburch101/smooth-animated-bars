@@ -840,7 +840,7 @@ end
 
 -- spec: { bar = the health bar, mask = its mask or nil, source = function() returning max (may be secret),
 -- total, list (as Heals.Player's), visible = function() whether to show, raised = a flat bar's (one level up),
--- raid = a raid-style frame's (above), prediction = the game's prediction of the player's heals, where not on the bar,
+-- raid = a raid-style frame's (above), layers = its layer map where not those (a layered bar's, Bars.layers), prediction = the game's prediction of the player's heals, where not on the bar,
 -- tight = cut at the bar's own edges, no room for motes above and below (the editor's example raid, whose frames
 -- touch, as its own liquid is) }.
 local function New(spec)
@@ -915,7 +915,7 @@ local function New(spec)
     -- The player's own heals: each liquid's run counts from the health's edge (a running total), and it starts from
     -- the health's edge or the end of the liquid before.
     for i = 1, spec.raid and 1 or LIQUIDS do
-        m.liquids[i] = Make(edge, i == 1 and edge or m.liquids[i - 1].fill, spec.raid and RAID_LAYERS or nil)
+        m.liquids[i] = Make(edge, i == 1 and edge or m.liquids[i - 1].fill, spec.raid and (spec.layers or RAID_LAYERS) or nil)
     end
     -- Other players' heals, after the player's own: a run of their own from where the player's end.
     if spec.others then
@@ -1498,7 +1498,7 @@ local function SourceFor(m, read, maxOf)
 end
 
 -- name: what the marker shows, "health" or "mana" (Heals.lua's resources); label: whose, for messages. external: for
--- another addon's bar, its mask and a function for its liquid's levels above the bar. opts: { raid = true and
+-- another addon's bar, its mask and a function for its liquid's levels above the bar. opts: { raid = true, layers and
 -- prediction = the game's prediction of the player's heals on its button, for a raid-style frame's bar; tight = true;
 -- others = a function giving the unit whose others' heals to show, with othersPrediction = the game's bar for them
 -- where not on the bar }.
@@ -1507,7 +1507,9 @@ local function BuildOn(bar, name, read, visible, label, external, opts)
     local flatMask = ns.Bars.PlateMask(bar)
     local spec = { bar = bar, mask = flatMask or MaskOf(bar), visible = visible, raised = flatMask ~= nil }
     if external then spec.mask, spec.up, spec.external = external.mask, external.up, true end
-    if opts and opts.raid then spec.mask, spec.raid, spec.prediction = nil, true, opts.prediction end
+    if opts and opts.raid then
+        spec.mask, spec.raid, spec.prediction, spec.layers = nil, true, opts.prediction, opts.layers
+    end
     if opts and opts.tight then spec.tight = true end
     if opts and opts.others then spec.others, spec.unit, spec.othersPrediction = true, opts.others, opts.othersPrediction end
     -- A raised marker shows only over the bar's own liquid: without it, the game's fill is at the bar's level, under
@@ -1569,15 +1571,15 @@ local function BuildExternalOn(kind, bar)
         return unit == "player" and k == kind and not mirror and ns.Bars.IsLive(bar) and base()
     end
     local _, _, _, mask, _, layered = ns.Bars.External(bar)
-    -- On a layered bar (Bars.lua, External.Square) it is laid out as on a raid-style frame, at the bar's own level.
-    local function up() return layered and 0 or (select(3, ns.Bars.External(bar))) or 1 end
+    local function up() return (select(3, ns.Bars.External(bar))) or 1 end
     local function max()
         if kind == "health" then return UnitHealthMax("player") end
         return UnitPowerMax("player", MANA)
     end
     extra[bar] = BuildOn(bar, want, kind == "health" and ns.Heals.Player or ns.Heals.Mana, visible,
         "other addon's " .. (kind == "health" and "health" or "power"), { mask = mask, up = up, max = max },
-        layered and { raid = true } or nil)
+        -- A layered bar's is laid out as a raid-style frame's, in that bar's layers.
+        layered and { raid = true, layers = ns.Bars.layers.UNDER[2] } or nil)
 end
 
 local function BuildExternal()

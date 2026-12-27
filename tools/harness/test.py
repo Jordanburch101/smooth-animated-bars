@@ -7840,7 +7840,7 @@ LAYERED = """(function(bar)
     local _, clip, mover = __ours(bar)
     for _, r in ipairs(__regions) do
         if r.parent == mover and r.kind == "Texture" then
-            if r.layer ~= "BORDER" or r.sub > 4 then return false end
+            if not (r.layer == "BORDER" and r.sub >= 3 or r.layer == "ARTWORK" and r.sub <= -6) then return false end
             local square = false
             for _, m in ipairs(r.masks or {}) do
                 if m.file:find("Square$") and m.points.TOPLEFT.rel == bar or m.allPoints == bar then square = true end
@@ -7905,16 +7905,46 @@ check(lm.eval("""(function()
     local m = (select(3, __ns.HealMarker.State()))[__eP.Health]
     if not m or not m.clip.shown or m.clip.clipsChildren or not m.clip.useParentLevel or #m.liquids ~= 1 then return false end
     for _, t in ipairs(m.liquids[1].liquid.textures) do
-        if t.layer ~= "BACKGROUND" and t.layer ~= "BORDER" or t.layer == "BACKGROUND" and t.sub < 3 then return false end
+        if not (t.layer == "BORDER" and t.sub >= -2 and t.sub <= 2 or t.layer == "ARTWORK" and t.sub <= -7) then return false end
     end
     return true
 end)()"""), "food on its player bar: at the bar's level, over its background and under the health liquid")
 lm.execute("__cast(172, 'Cast-2')")
 run(lm, 1)
+# Every texture of a marker's liquid on a layered bar: in our layers, in its own band under the health's, cut to the bar.
+BANDS = """(function(m, bar)
+    if not m or not m.clip.shown or not m.clip.useParentLevel or m.clip.clipsChildren then return "marker" end
+    local clip = __ns.Bars.Mover(bar).parent
+    if not clip.useParentLevel or clip.clipsChildren then return "liquid" end
+    for i, d in ipairs(m.liquids) do
+        if d.pool.clipsChildren then return "pool" end
+        local motes = {}
+        for _, mote in ipairs(d.liquid.motes) do motes[mote.tex] = true end
+        for _, t in ipairs(d.liquid.textures) do
+            local lo = i == 1 and -7 or -2
+            if d.liquid.drawLayers[t][1] == "OVERLAY" then
+                if t.layer ~= "ARTWORK" or t.sub > -7 then return "motes" end
+            elseif t.layer ~= "BORDER" or t.sub < lo or t.sub > lo + 4 then
+                return "band " .. i .. " " .. t.layer .. t.sub
+            end
+            local onBar, onPool = false, false
+            for _, k in ipairs(t.masks or {}) do
+                if k.file:find("Square$") then
+                    onBar = onBar or k.points.TOPLEFT.rel == bar
+                    onPool = onPool or k.points.TOPLEFT.rel == d.pool
+                end
+            end
+            if not onBar or onPool == (motes[t] or false) then return "masks" end
+        end
+    end
+    return "ok"
+end)"""
+check(lm.eval(BANDS + "((select(4, __ns.Marker.State()))[__eT.Health], __eT.Health)") == "ok",
+      "a DoT on its target: the marker at the bar's level too, in layers under the health liquid, cut to the bar")
 check(lm.eval("""(function()
-    local m = (select(4, __ns.Marker.State()))[__eT.Health]
-    return m and m.clip.shown and m.clip.level == 6 and __ns.Bars.Mover(__eT.Health).parent.level == 7
-end)()"""), "a DoT on its target: the marker a level over the bar, the health's liquid one more")
+    local a = __ns.Bars.Mover(__eT.Health).points.TOPRIGHT
+    return a.rel == (select(4, __ns.Marker.State()))[__eT.Health].endFill and a.relPoint == "TOPLEFT"
+end)()"""), "the health's liquid ending where the health will end, the DoTs past it")
 check(not any("Error" in m for m in chat(lm)), "no errors")
 # Rage's fury is drawn over the liquid in a frame of its own: cut to the bar too, sparks and all.
 fu = session("{ setupDone = true, heals = false, dots = false }", EUI_ON + EUI + "\n__player.power = 1")
@@ -7989,6 +8019,43 @@ check(not eu.eval("SmoothAnimatedBars.HasBar(__e3.health)"),
 eu.execute("EllesmereNameplates_NS.plates.nameplate1 = nil; EllesmereNameplates_NS.plates.nameplate7 = __e1; __units.nameplate7 = { reaction = 2 }")
 run(eu, 1.2)
 check(eu.eval("(__ns.Bars.External(__e1.health))") == "nameplate7", "a plate reused for another mob follows its token")
+# The game's own plate stays under its (hidden by it): no second liquid for the mob there, whichever came first.
+cv = session("{ setupDone = true, heals = false, dots = false, plateHealth = true, plateFriendly = true, plateDots = true }", EUI_ON + EUI + """
+    __spells[172] = { 'Corruption', 'Corrupts the target, causing 90 Shadow damage over 18 sec.' }
+    function __cast(id, guid)
+        __fire('UNIT_SPELLCAST_SENT', 'player', __target and __target.name or '', guid, id)
+        __fire('UNIT_SPELLCAST_SUCCEEDED', 'player', guid, id)
+    end
+    function __pbar(token) return __plates[token].UnitFrame.HealthBarsContainer.healthBar end
+    function __built(token) return __ns.Bars.Liquid(__pbar(token)) ~= nil end
+    function __lit(token) return (__ns.Bars.IsLive(__pbar(token))) and true or false end
+""")
+cv.execute("""__euiBuild()
+    BOAR = { guid = 'Creature-0-1-2-3-299-0001', name = 'Mottled Boar', reaction = 2 }
+    __showPlate('nameplate1', BOAR); __e1 = __euiPlate('plates', 'nameplate1')""")
+run(cv, 0.5)
+check(cv.eval("SmoothAnimatedBars.HasBar(__e1.health)") and not cv.eval("__lit('nameplate1')"),
+      "its plate handed over after the game's took the liquid: the game's lets go")
+cv.execute("""local fire = __fire -- it hides the game's plate as the game sets it up, before the event reaches us
+    __fire = function(event, token)
+        if event == 'NAME_PLATE_UNIT_ADDED' then __plates[token].UnitFrame.HealthBarsContainer:Hide() end
+        return fire(event, token)
+    end
+    __showPlate('nameplate2', { guid = 'Creature-0-1-2-3-525-0002', name = 'Prowler', reaction = 2 })
+    __fire = fire; __e2 = __euiPlate('plates', 'nameplate2')
+    __showPlate('nameplate3', { reaction = 5, friendly = true })""")
+run(cv, 2.5)
+check(cv.eval("SmoothAnimatedBars.HasBar(__e2.health)") and not cv.eval("__built('nameplate2')"),
+      "the game's hidden before that: nothing is built on it")
+check(cv.eval("__lit('nameplate3')"), "a friend's, which it leaves to the game, still gets the liquid")
+cv.execute("__target = BOAR; __fire('PLAYER_TARGET_CHANGED'); __cast(172, 'Cast-1')")
+run(cv, 1)
+check(cv.eval(BANDS + "((select(3, __ns.Marker.State()))[__e1.health], __e1.health)") == "ok",
+      "a DoT on its plate: in layers under the health liquid, as on its target frame")
+cv.execute("SmoothAnimatedBars.RemoveBar(__e1.health); __e1.health:Hide(); EllesmereNameplates_NS.plates.nameplate1 = nil")
+run(cv, 0.5)
+check(cv.eval("__lit('nameplate1')"), "its plate gone and the game's shown again: the liquid back on the game's")
+check(not any("Error" in m for m in chat(cv)), "no errors")
 # Fields that are gone or changed: nothing found, nothing said.
 eu.execute("""EllesmereUI._ModuleNS = 5; EllesmereNameplates_NS = nil; EllesmereUIUnitFrames_Pet.Health = 'gone'
     EllesmereUIUnitFrames_Focus = nil""")

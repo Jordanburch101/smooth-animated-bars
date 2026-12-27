@@ -465,14 +465,24 @@ local function PlaceIcon(m)
     end
 end
 
+-- A square mask of ours over a region, made on frame.
+function Marker.SquareMask(frame, over)
+    local mask = frame:CreateMaskTexture()
+    mask:SetTexture(ns.Bars.raid.MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetAllPoints(over)
+    return mask
+end
+
 -- spec: { bar = the health bar, mask = its mask or nil, iconHost = the frame the kill icon belongs to,
 -- portrait = the region it sits on, source = function() returning max, health, total, list (max and health
 -- may be secret; list as Dots.Target's), visible = function() whether the target is there, plate = true on an
--- enemy nameplate: the kill icon left of the bar (plateKillIcon), no skulls, clipped to the bar }.
+-- enemy nameplate: the kill icon left of the bar (plateKillIcon), no skulls, clipped to the bar, layered = true on
+-- another addon's layered bar (Bars.layers): its liquids in the layers under the health's at the bar's own level, cut by
+-- square masks, motes too, as a clipping frame is drawn outside that sorting }.
 local function New(spec)
     local bar = spec.bar
     local w, h = ns.Bars.Size(bar, 1, 1)
-    local spill = spec.plate and 0 or SPILL
+    local spill = (spec.plate or spec.layered) and 0 or SPILL
     local m = { spec = spec, bar = bar, value = 0, since = REFRESH_EVERY, feed = 0, pulse = 0,
                 width = w, height = h, fresh = true, liquids = {} }
 
@@ -486,8 +496,9 @@ local function New(spec)
     AtParentLevel(m.clip, bar)
     m.clip:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, spill)
     m.clip:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", spill, -spill)
-    m.clip:SetClipsChildren(true)
+    m.clip:SetClipsChildren(not spec.layered)
     m.clip:Hide()
+    local square = spec.layered and Marker.SquareMask(m.clip, bar)
 
     for i = 1, LIQUIDS do
         local d = { value = 0, shown = 0, idle = 0 }
@@ -512,7 +523,7 @@ local function New(spec)
         d.front = i == 1 and edge or m.liquids[i - 1].fill
         d.pool = CreateFrame("Frame", nil, m.clip)
         AtParentLevel(d.pool, m.clip)
-        d.pool:SetClipsChildren(true)
+        d.pool:SetClipsChildren(not spec.layered)
         d.pool:Hide()
         d.mover = CreateFrame("Frame", nil, d.pool)
         AtParentLevel(d.mover, d.pool)
@@ -521,11 +532,19 @@ local function New(spec)
         d.mover:SetWidth(w)
         d.liquid = ns.Liquid.New(d.mover, math.max(w, 1) + ROOM, math.max(h, 1), ns.Themes.Get(DEFAULT_THEME),
             ns.Bars.EffectOptions(spec.bar)) -- the bar's own effects, where it has its own
+        local free = {}
+        for _, mote in ipairs(d.liquid.motes) do free[mote.tex] = true end
         if spec.mask then
-            local free = {}
-            for _, mote in ipairs(d.liquid.motes) do free[mote.tex] = true end
             for _, t in ipairs(d.liquid.textures) do
                 if not free[t] then t:AddMaskTexture(spec.mask) end
+            end
+        end
+        if spec.layered then
+            d.liquid:SetLayerMap(ns.Bars.layers.UNDER[i])
+            local cut = Marker.SquareMask(m.clip, d.pool) -- the pool's cut, as its clipping was; its motes fly past it
+            for _, t in ipairs(d.liquid.textures) do
+                t:AddMaskTexture(square)
+                if not free[t] then t:AddMaskTexture(cut) end
             end
         end
         m.liquids[i] = d
@@ -559,7 +578,7 @@ local function Layer(m)
     if under == m.under then return end
     m.under = under
     for i, d in ipairs(m.liquids) do
-        d.liquid:SetSublevelOffset(under and UNDER[i] or 0)
+        d.liquid:SetSublevelOffset(under and not m.spec.layered and UNDER[i] or 0)
         d.pool:ClearAllPoints()
         d.pool:SetPoint("TOPLEFT", d.fill, "TOPLEFT", under and -OVERLAP or 0, SPILL)
         if i == 1 then
@@ -861,6 +880,7 @@ local function NewPlateMarker(bar)
     local spec = { bar = bar, iconHost = bar, plate = true, external = external or nil }
     if external then
         spec.mask = select(4, ns.Bars.External(bar))
+        spec.layered = select(6, ns.Bars.External(bar))
         spec.up = function() return (select(3, ns.Bars.External(bar))) or 1 end
     else
         -- The plate's own liquid's mask (Bars.lua), so the DoT liquids keep to the bar's cut corners too.
@@ -947,8 +967,8 @@ end
 local function BuildExternal()
     for _, bar in ipairs(ns.Bars.ExternalBars("target", "health")) do
         if not externalMarkers[bar] then
-            local _, _, _, mask = ns.Bars.External(bar)
-            local spec = { bar = bar, mask = mask, iconHost = bar, external = true }
+            local _, _, _, mask, _, layered = ns.Bars.External(bar)
+            local spec = { bar = bar, mask = mask, iconHost = bar, external = true, layered = layered }
             spec.up = function() return (select(3, ns.Bars.External(bar))) or 1 end
             spec.visible = function()
                 local unit, kind, _, _, mirror = ns.Bars.External(bar)
