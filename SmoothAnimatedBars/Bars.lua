@@ -487,10 +487,12 @@ local GameColor
 -- alpha is not always a faded bar (a range check in combat can make it secret at full strength), so the stand-in is
 -- the colour such a bar mostly has: a player's class colour, a mob's reaction colour, a power bar's power type's (nil
 -- here: GameColor's). Not on nameplates: ours have their own tint handling, and another addon's plate is left as it was.
+-- A refused answer counts too: the client refuses it on a frame whose own alpha is secret (RequiresScriptObjectAlphaAccess,
+-- seen with /sab raid), and may on a bar inside one.
 function External.AlphaSecret(b)
     if not b.spot.external or b.spot.nameplate then return false end
     local ok, a = pcall(b.bar.GetEffectiveAlpha, b.bar)
-    return ok and Secret(a) or false
+    return not ok or Secret(a)
 end
 
 function External.StandIn(b)
@@ -1993,9 +1995,10 @@ local function UpdateBar(b, dt)
     b.sight = Sight(bar)
     if lap then lap = Bars.TimeStep("bars > is it seen", lap) end
     if b.sight ~= "shown" then
-        -- A secret colour's tint takes no alpha (External.AlphaSecret): hidden as the bar goes out of sight, and given
-        -- back by ApplyColor when it is seen again (below).
-        if not b.unseen and b.plateTint then b.plateTint:Hide() end
+        -- A secret colour's tint takes no alpha (External.AlphaSecret): hidden while the bar is out of sight, and given
+        -- back by ApplyColor when it is seen again (below). Looked at each time, not only as the bar goes: one added again
+        -- while faded had its tint shown by AddBar's colouring, before its sight was known.
+        if b.plateTint and b.plateTint:IsShown() then b.plateTint:Hide() end
         b.unseen = true
         -- A hidden frame's bar sleeps until the game shows it again (its hidden bar's OnShow wakes it, NewBar), rather
         -- than being asked every frame: with Bar Height and the party's bars, most of the bars the addon knows are hidden

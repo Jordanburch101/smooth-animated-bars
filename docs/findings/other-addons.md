@@ -52,9 +52,17 @@ readable stand-in (`External.AlphaSecret`, `External.StandIn`): a player's class
 bar its power type's (`GameColor`). A secret alpha is not always a faded bar (FlareUI's range check can make it secret
 at full strength in combat), so the stand-in is the colour such a bar mostly has.
 
+A refused `GetEffectiveAlpha` counts as a secret one: the client refuses it on a frame whose own alpha is secret (seen in
+`/sab raid` reports), and whether it does on a bar inside a faded frame is not known. The tint is looked at on every
+update out of sight, as a bar added again while faded had it shown.
+
 Seen in game (FlareUI 7.2.6, the player frame faded by its Show conditions): the box gone with the first version of
-the fix, which took the class colour on every bar with a secret alpha. Not yet seen in game: the power bar's and a mob's
-stand-in, and a frame buffer (`SetIsFrameBuffer`), which might fade the tint with the bar and keep the exact colour.
+the fix, which took the class colour on every bar with a secret alpha. This version was run with the real FlareUI
+(7.2.5, Tint Health and Missing Health) in the simulated client of Road to Sixty's test bed, with the client's secrecy
+added by hand: no box with the alpha refused or secret, at a readable 0, or with Other Addons' Bars turned off and on
+while faded. The cost there: with both settings on, the health shows the class colour, not FlareUI's tint, while the
+frame is visible too. Not yet seen in game: this version, the power bar's and a mob's stand-in, and a frame buffer
+(`SetIsFrameBuffer`), which might fade the tint with the bar and keep the exact colour.
 
 Not yet seen in game. Aura timers (issue #13, found in game by a DoT timer addon's author): addons show a target's
 debuffs only through the game's `CustomAuraContainerTemplate`, whose buttons drive the bar handed to `SetDurationBar`,

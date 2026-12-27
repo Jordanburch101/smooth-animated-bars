@@ -218,13 +218,18 @@ end
 function Region:SetIgnoreParentAlpha(v) self.ignoreParentAlpha = v and true or false end
 function Region:IsIgnoringParentAlpha() return self.ignoreParentAlpha or false end
 -- A frame's alpha times its parents', up to one that ignores its parents' (SimpleFrameAPI, frames only;
--- SecretReturnsForAspect Alpha: a secret on the way makes the answer one).
+-- SecretReturnsForAspect Alpha: a secret on the way makes the answer one). A frame whose own alpha is secret refuses it
+-- (seen with /sab raid); whether one inside such a frame does was not seen: __childAlphaRefused, for both to be tested.
+__childAlphaRefused = false
 function Region:GetEffectiveAlpha()
     assert(self.kind == "Frame", "GetEffectiveAlpha on a " .. tostring(self.kind))
     local a, secret, f = 1, false, self
     while f do
         local own = f.alpha
-        if issecretvalue(own) then secret, own = true, __reveal(own) end
+        if issecretvalue(own) then
+            if f == self or __childAlphaRefused then error("Predicate check failed: RequiresScriptObjectAlphaAccess") end
+            secret, own = true, __reveal(own)
+        end
         a = a * own
         if f.ignoreParentAlpha then break end
         f = f.parent
