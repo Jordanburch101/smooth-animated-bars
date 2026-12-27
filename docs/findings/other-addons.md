@@ -113,7 +113,9 @@ each with the liquid to the right level over its own dark background, under its 
 own fill hidden.
 
 The test bed cannot show the order of layers: it draws frame by frame, gives a frame with `SetUsingParentLevel` one level
-more than its parent, and cannot draw masks (the test copy kept the clipping frame and set the level itself).
+more than its parent, and cannot draw masks (the test copy kept the clipping frame and set the level itself). With the
+level set, a colour laid a level over a party bar, as its dispel colour is, drew over the liquid. Party bars look shaded
+there: the backing of its heal absorb, whose width the simulator never sets (in the game it is as wide as the absorb).
 
 Not yet seen in game: any of it. To look at there: a dispel's colour, shields and heal absorbs over the liquid; plates
 coming and going; the target of target; the stock styles' rounded masks; a vehicle; and what a crowd of its plates
