@@ -707,6 +707,13 @@ local function FuryTheme(theme)
     }, { __index = theme })
 end
 
+-- Another addon's bar taking our colours (an adaptor's, or Your Colours on Their Bars), with one picked for its frame
+-- that is not Game Colour: what that addon says with its bar's colour does not show.
+function External.Covers(b)
+    if b.spot.external.theme ~= "settings" and not ns.Core.Get("externalColors") then return false end
+    return ns.Core.ColorChoice(b.spot.frame, b.kind) ~= "game"
+end
+
 -- Whether a bar's mob is tagged by another player, so its health shows grey whatever colour is picked (asked for by a
 -- player: a theme hid the game's grey on plates). The game's own test (CompactUnitFrame_IsTapDenied): not
 -- player-controlled and tap denied. A secret answer is taken as not tapped. An enemy plate (plateTapped) takes the
@@ -721,10 +728,13 @@ function Bars.TapDenied(b)
     if spot.plate then
         if b.side ~= "enemy" or not ns.Core.Get("plateTapped") then return false end
     else
-        -- Our taller frames' bars stand for the game's (Bars.tall); other addons' bars keep their own colours.
+        -- Our taller frames' bars stand for the game's (Bars.tall). Another addon's bar keeps the grey its addon gives
+        -- it, unless a colour picked here covers it (External.Covers; a player on EllesmereUI's plates).
         -- The target's own spot names no frame (ChoiceFor's fallback).
-        local key = Bars.TAP_SETTING[spot.frame or (b.unit == "target" and "target")]
-        if not key or not ns.Core.Get(key) or (spot.external and not Bars.tall[b.bar]) then return false end
+        local frame = spot.frame or (b.unit == "target" and "target")
+        local key = spot.nameplate and frame == "plate" and "plateTapped" or Bars.TAP_SETTING[frame]
+        if not key or not ns.Core.Get(key) then return false end
+        if spot.external and not Bars.tall[b.bar] and not External.Covers(b) then return false end
     end
     local ok, controlled = pcall(UnitPlayerControlled, b.unit)
     if not ok or Secret(controlled) or controlled then return false end

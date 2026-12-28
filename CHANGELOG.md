@@ -4,6 +4,13 @@ Player-facing notes for each release. Write for players: what they can now
 do or see, and what was broken and now works. Leave out internal changes.
 Sections are `### New` and `### Fixed`; skip one that would be empty.
 
+## 1.19.1
+
+### Fixed
+- With a theme or Class Color picked, mobs tagged by another player now turn
+  grey on EllesmereUI's nameplates and target frames too, and on ClassicUI
+  Forever's and FlareUI's when they take your colours.
+
 ## 1.19.0
 
 ### New
