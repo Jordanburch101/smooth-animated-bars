@@ -7,9 +7,9 @@ Sections are `### New` and `### Fixed`; skip one that would be empty.
 ## 1.19.1
 
 ### Fixed
-- Your DoTs and kill icon now show on another addon's target frame when its
-  bars are mirrored (such as FlareUI's Mirror Bars option), with the kill
-  icon anchored to the frame's portrait when one is shown.
+- With a theme or Class Color picked, mobs tagged by another player now turn
+  grey on EllesmereUI's nameplates and target frames too, and on ClassicUI
+  Forever's and FlareUI's when they take your colours.
 
 ## 1.19.0
 

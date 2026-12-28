@@ -125,6 +125,12 @@ with the unit frames' events, not only the plates'). No unit events come for a t
 on the next `UNIT_TARGET`. Not yet seen in game: whether `UnitIsTapDenied` or `UnitPlayerControlled` come back secret on
 Forever, and whether `UNIT_FACTION` fires at the tag.
 
+Reported by a player on EllesmereUI's plates (1.19.0): no grey there. Its bar does turn grey (0.5, on `UNIT_FACTION`), and
+on Game Colour the liquid follows it, but a theme or Class Color covered it, as ours once did: `Bars.TapDenied` left out
+every other addon's bar. One that takes a colour picked here (`External.Covers`: an adaptor's, or any with Your Colours on
+Their Bars) now goes `Bars.TAPPED` under the same two settings; on Game Colour it is still that addon's own colour. Not yet
+seen in game.
+
 Most on Screen (`plateMaxCount`, asked for; 40 is any number): with more nameplates than it, friends' and enemies'
 together whichever have the liquid, every plate but the target's has the game's fill and the DoT marker goes with its
 liquid (`Bars.crowd`). The target's plate is asked for (`GetNamePlateForUnit("target")`, which DoesItDie uses on

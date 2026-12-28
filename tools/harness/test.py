@@ -7524,6 +7524,15 @@ check(fp.eval("__ns.Bars.Liquid(__fp[2]).theme.fillA[1] == __ns.Bars.Theme('arca
       and fp.eval("__ns.Bars.Liquid(__fp[4]).theme.fillA[1] == __ns.Bars.Theme('fire').fillA[1]"),
       "with Your Colours on Their Bars, an enemy's plate takes the enemy nameplates' colour, a friend's the friendly "
       "nameplates'")
+fp.execute("__units.nameplate2.tapDenied = true")
+run(fp, 0.5)
+r, g, b = fp.eval("__tint(__fp[2])")
+check(abs(r - g) < 0.1 and abs(g - b) < 0.1, f"and grey once another player tags the mob ({r:.2f}, {g:.2f}, {b:.2f})")
+fp.execute("__settings.externalColors:SetValue(false)")
+run(fp, 0.5)
+r, g, b = fp.eval("__tint(__fp[2])")
+check(r > 0.4 and g < 0.3, f"without Your Colours on Their Bars, the addon's own colour ({r:.2f}, {g:.2f}, {b:.2f})")
+fp.execute("__units.nameplate2.tapDenied = nil; __settings.externalColors:SetValue(true)")
 fp.execute("__settings.plateHealthColor:SetValue('game')")
 run(fp, 0.5)
 r, g, b = fp.eval("__tint(__fp[2])")
@@ -8052,6 +8061,43 @@ check(not eu.eval("SmoothAnimatedBars.HasBar(__e3.health)"),
 eu.execute("EllesmereNameplates_NS.plates.nameplate1 = nil; EllesmereNameplates_NS.plates.nameplate7 = __e1; __units.nameplate7 = { reaction = 2 }")
 run(eu, 1.2)
 check(eu.eval("(__ns.Bars.External(__e1.health))") == "nameplate7", "a plate reused for another mob follows its token")
+# Reported by a player: with a theme picked, a mob another player tagged did not turn grey on its plates.
+tg = session("{ setupDone = true, heals = false, dots = false, plateHealth = true }", EUI_ON + EUI)
+tg.execute("""__euiBuild()
+    __units.nameplate1 = { reaction = 2 }; __e1 = __euiPlate('plates', 'nameplate1')
+    __target = { guid = 'Creature-0-1-2-3-299-0001', name = 'Mottled Boar', reaction = 2 }
+    __fire('PLAYER_TARGET_CHANGED')
+    __units.focus = { reaction = 2 }
+    __settings.healthColor:SetValue('arcane')""")
+run(tg, 1.3)
+
+
+def is_grey(lua, bar):
+    r, g, b = lua.eval(f"__tint({bar})")
+    return abs(r - g) < 0.1 and abs(g - b) < 0.1
+
+
+TAGGED = ["__e1.health", "__eT.Health", "__eF.Health"]
+check(not any(is_grey(tg, b) for b in TAGGED), "a theme picked: its plate, target and focus in the theme")
+tg.execute("""__units.nameplate1.tapDenied, __target.tapDenied, __units.focus.tapDenied = true, true, true""")
+run(tg, 0.5)
+check(all(is_grey(tg, b) for b in TAGGED), "tagged by another player: all three grey over the theme")
+check(not is_grey(tg, "__eP.Health"), "the player's own keeps the theme")
+tg.execute("__settings.plateTapped:SetValue(false)")
+run(tg, 0.5)
+check(not is_grey(tg, "__e1.health") and is_grey(tg, "__eT.Health"),
+      "Grey When Tagged by Others off for nameplates: the theme stays there alone")
+tg.execute("__settings.plateTapped:SetValue(true); __settings.targetTapped:SetValue(false)")
+run(tg, 0.5)
+check(is_grey(tg, "__e1.health") and not is_grey(tg, "__eT.Health") and not is_grey(tg, "__eF.Health"),
+      "and off for the target: its frames keep the theme")
+tg.execute("""__settings.targetTapped:SetValue(true); __settings.healthColor:SetValue('game')
+    __e1.health:SetStatusBarColor(0.2, 0.8, 0.9)""")
+run(tg, 0.5)
+check(not is_grey(tg, "__e1.health"), "on Game Colour the plate keeps the colour EllesmereUI gives a tagged mob")
+tg.execute("__settings.healthColor:SetValue('arcane'); __units.nameplate1.tapDenied = nil")
+run(tg, 0.5)
+check(not is_grey(tg, "__e1.health") and not any("Error" in m for m in chat(tg)), "no longer tagged: the theme back")
 # The game's own plate stays under its (hidden by it): no second liquid for the mob there, whichever came first.
 cv = session("{ setupDone = true, heals = false, dots = false, plateHealth = true, plateFriendly = true, plateDots = true }", EUI_ON + EUI + """
     __spells[172] = { 'Corruption', 'Corrupts the target, causing 90 Shadow damage over 18 sec.' }
