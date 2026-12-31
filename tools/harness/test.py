@@ -7757,8 +7757,16 @@ check(ed.eval("__em().clip.shown") and ed.eval("__em().liquids[1].themeKey") == 
       "Corruption on the target shows there as a Shadow liquid of 90 damage to come")
 check(ed.eval("issecretvalue(__em().liquids[1].run.max)") and ed.eval("issecretvalue(__em().liquids[1].clamp.max)"),
       "measured against the target's real health, not the bar's percentage")
-check(ed.eval("__em().clip.level") == 7 and ed.eval("__em().window.shown") and ed.eval("__em().window.level") == 27,
-      "at the level the addon asked for, with its kill icon raised above the liquid")
+check(ed.eval("__em().clip.level") == 7 and not ed.eval("__em().window.shown"),
+      "at the level the addon asked for, with no kill icon: with no portrait it would cover the name on the bar")
+ed.execute("__settings.dotKillIconAnchor:SetValue('LEFT')")
+run(ed, 0.3)
+check(ed.eval("__em().window.shown") and ed.eval("__em().window.level") == 27
+      and ed.eval("__em().window.points.LEFT.rel == __ufT"),
+      "a place picked for the icon: it shows there, raised above the liquid")
+ed.execute("__settings.dotKillIconAnchor:SetValue('PORTRAIT')")
+run(ed, 0.3)
+check(not ed.eval("__em().window.shown"), "back on the portrait there is not: gone again")
 check(ed.eval("(select(2, __ours(__ufT))).level") == 8,
       "and the bar's liquid a level above it, so its front always lies over the DoT liquids")
 check(ed.eval("""(function()
@@ -7776,6 +7784,16 @@ check(ed.eval("__em().clip.shown") and ed.eval("""(function()
         and m.liquids[1].run:GetReverseFill() == false and m.liquids[1].liquid.mirror == true
         and a and a.rel == m.endFill and a.relPoint == "TOPRIGHT" and mover.points.TOPRIGHT == nil
 end)()"""), "a bar filling from the right: the DoT marker mirrors with it, and the liquid's front sits on its right edge")
+ed.execute("__spells[348] = { 'Immolate', 'Burns the enemy for 30 Fire damage and then an additional 90 Fire damage over 15 sec.' }"
+           " __cast(348, 'Cast-1b')")
+run(ed, 0.5)
+check(ed.eval("""(function()
+    local m = __em()
+    local a, b = m.liquids[1], m.liquids[2]
+    return a.pool.shown and b.pool.shown and a.mover.points.TOPLEFT.rel == m.proxy.fill
+        and a.mover.points.TOPLEFT.relPoint == "TOPLEFT" and b.mover.points.TOPLEFT.rel == a.fill
+        and b.mover.points.TOPLEFT.relPoint == "TOPRIGHT" and b.pool.points.BOTTOMRIGHT.rel == b.fill
+end)()"""), "two schools there: the second from where the first ends, further right")
 ed.execute("__ufT:SetReverseFill(false)")
 run(ed, 0.5)
 check(ed.eval("__em().clip.shown") and ed.eval("""(function()
@@ -7808,6 +7826,15 @@ check(ed.eval("""(function()
     local a = m and m.window.points.CENTER
     return m and m.window.shown and a and a.rel == __ufHost.Portrait and m.window.level == 25
 end)()"""), "an external target frame with a portrait: the kill icon centres on the portrait, under +21 above it")
+MT2 = "(select(4, __ns.Marker.State()))[__ufT2]"
+check(ed.eval(MT2 + ".window.parent == __ufHost"), "and belongs to that frame, not the bar")
+ed.execute("__ufHost.Portrait:Hide()")
+run(ed, 0.3)
+check(not ed.eval(MT2 + ".window.shown"), "the portrait turned off: no icon over the bar's text")
+ed.execute("__ufHost.Portrait:Show()")
+run(ed, 0.3)
+check(ed.eval(MT2 + ".window.shown and " + MT2 + ".window.parent == __ufHost and " + MT2 + ".window.level == 25"),
+      "and on again: back on it, with its frame")
 check(not any("Error in" in m for m in chat(ed)), "no errors")
 
 # Nameplates of another addon's own (FlareUI's, asked for), handed over with their tokens: the plates' DoT marker on
@@ -7856,8 +7883,19 @@ check(fp.eval("__fm(3) == nil or not __fm(3).clip.shown"), "a mob without your D
 check(fp.eval("issecretvalue(__fm(1).liquids[1].run.max)"),
       "measured against the mob's real health, not the bar's percentage")
 check(fp.eval("__fm(1).clip.level") == 7 and fp.eval("(select(2, __ours(__fp[1]))).level") == 8
-      and fp.eval("__fm(1).window.shown") and fp.eval("__fm(1).window.level") == 12,
-      "at the level the addon asked for, the plate's liquid a level above it, and its kill icon above that")
+      and not fp.eval("__fm(1).window.shown"),
+      "at the level the addon asked for, the plate's liquid a level above it, and no kill icon (beside the plate is the "
+      "addon's own)")
+fp.execute("__fp[1]:SetReverseFill(true)")
+run(fp, 0.5)
+check(fp.eval("""(function()
+    local m = __fm(1)
+    local _, _, mover = __ours(__fp[1])
+    local a, c = mover.points.TOPLEFT, m.clip.points.TOPLEFT
+    return m.clip.shown and m.mirror == true and a and a.rel == m.endFill and a.relPoint == "TOPRIGHT" and c.x == 0
+end)()"""), "a plate filling from the right: its DoTs mirror with it, still cut at the bar")
+fp.execute("__fp[1]:SetReverseFill(false)")
+run(fp, 0.5)
 check(fp.eval("""(function()
     local _, _, mover = __ours(__fp[1])
     local a = mover.points.TOPRIGHT

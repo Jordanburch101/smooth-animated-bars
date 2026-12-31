@@ -656,11 +656,26 @@ local function SetMirror(m, on)
     end
 end
 
+-- Whether the kill icon is to sit on the portrait: its default place, and what an unknown one falls back to.
+function Marker.OnPortrait()
+    local anchor = ns.Core.Get("dotKillIconAnchor")
+    return anchor == "PORTRAIT" or not ns.Core.KILL_ANCHOR[anchor]
+end
+
+-- Whether a marker has somewhere to show its kill icon. Another addon's target frame may show no portrait (FlareUI's
+-- Portrait set to None): the middle of its health bar, the only other place, is where the target's name is, so there
+-- the icon shows only where the player has picked a place for it.
+function Marker.HasIconPlace(m)
+    local spec = m.spec
+    return not spec.external or spec.portrait ~= nil or not Marker.OnPortrait()
+end
+
 -- Just above the frame the icon belongs to. Some of the game's frames report a secret level on Forever.
 local function RaiseIcon(m)
+    if m.spec.external and m.spec.plate then return end -- no kill icon there
     local anchor = m.spec.portrait
     local portraitAnchor = not m.spec.plate and anchor and type(anchor.GetFrameLevel) == "function"
-        and (ns.Core.Get("dotKillIconAnchor") == "PORTRAIT" or not ns.Core.KILL_ANCHOR[ns.Core.Get("dotKillIconAnchor")])
+        and Marker.OnPortrait()
     local ref = portraitAnchor and anchor or m.spec.iconHost
     local ok, level = pcall(ref.GetFrameLevel, ref)
     if ok and type(level) == "number" and not Secret(level) then
@@ -726,6 +741,18 @@ end
 
 local ExternalPortrait -- below
 
+-- Another addon's target frame's icon to the frame and portrait there now: they come and go with that addon's settings.
+-- Its window goes with them, or it would hide and fade with the bar it was made on.
+local function Rehost(m)
+    local spec = m.spec
+    local host, portrait = ExternalPortrait(m.bar)
+    if host == spec.iconHost and portrait == spec.portrait then return end
+    if host ~= spec.iconHost then pcall(m.window.SetParent, m.window, host) end
+    spec.iconHost, spec.portrait = host, portrait
+    m.iconTop = nil -- raised again (RaiseIcon)
+    PlaceIcon(m)
+end
+
 -- Reads the DoTs and sets the bars' ranges and goals. False when there is nothing to show.
 local function Refresh(m)
     local spec = m.spec
@@ -736,14 +763,7 @@ local function Refresh(m)
     if not list or #list == 0 or total <= 0 then return false end
     if spec.external then
         SetMirror(m, select(5, ns.Bars.External(m.bar)))
-        if not spec.plate then
-            local host, portrait = ExternalPortrait(m.bar)
-            if host ~= spec.iconHost or portrait ~= spec.portrait then
-                spec.iconHost, spec.portrait = host, portrait
-                m.iconTop = nil
-                PlaceIcon(m)
-            end
-        end
+        if not spec.plate then Rehost(m) end
     end
     m.quiet = nil -- shows from here on (Hide)
     -- Dots.lua says "applied" only for the target; on a nameplate a DoT landing shows as more damage to come.
@@ -811,7 +831,7 @@ local function Refresh(m)
     end
     m.value = total
     -- An example showing its stand-in (Marker.Reveal) leaves its own icon out meanwhile.
-    m.window:SetShown(m.hasIcon and ns.Core.Get(m.iconKey) and not m.showing and true or false)
+    m.window:SetShown(m.hasIcon and ns.Core.Get(m.iconKey) and not m.showing and Marker.HasIconPlace(m) and true or false)
     RaiseIcon(m)
     return true
 end
@@ -962,7 +982,7 @@ end
 
 -- Another addon's nameplate (handed over with its token, SmoothAnimatedBars.AddBar; FlareUI's) gets the same marker,
 -- as its target bar does: at the liquid's level, the liquid a level above it (Bars.SetOver, External.Raise), its mask,
--- and the nameplate kill icon (plateKillIcon, anchored beside its bar).
+-- and no kill icon (what the addon puts beside its plate is its own). It mirrors with a bar filling from the right.
 local function NewPlateMarker(bar)
     local external = ns.Bars.External(bar) ~= nil
     local spec = { bar = bar, iconHost = bar, plate = true, external = external or nil }
@@ -994,6 +1014,7 @@ local function NewPlateMarker(bar)
     local m = New(spec)
     plateMarkers[bar] = m
     if external then
+        m.hasIcon = false
         RaiseExternal(m)
     else
         RaisePlateMarker(m)
@@ -1034,7 +1055,8 @@ end
 
 -- Other addons' target health bars (SmoothAnimatedBars.AddBar): a marker each, as the target frame's, with the DoTs on
 -- the target. The bar may show a percentage (Frames Forever's do), so the range is the target's real health. The kill
--- icon (dotKillIcon) anchors to the bar (centred on it when dotKillIconAnchor is "PORTRAIT", or at the chosen anchor).
+-- icon (dotKillIcon) goes on the frame's portrait (ExternalPortrait), or at the point picked for it; with neither it does
+-- not show (Marker.HasIconPlace).
 -- At the level the addon asked for its liquid, which then goes a level above it (Bars.lua, External.Raise,
 -- Bars.SetOver), as on the target frame. Hidden while the bar shows another unit.
 RaiseExternal = function(m)
@@ -1112,11 +1134,8 @@ local function BuildExternal()
         flareHooked = true
         pcall(api.RegisterCallback, api, "SmoothAnimatedBars", function(unit)
             if unit ~= "target" then return end
-            for bar, m in pairs(externalMarkers) do
-                local host, portrait = ExternalPortrait(bar)
-                m.spec.iconHost, m.spec.portrait = host, portrait
-                m.iconTop = nil
-                PlaceIcon(m)
+            for _, m in pairs(externalMarkers) do
+                Rehost(m)
                 RaiseIcon(m)
             end
         end)
