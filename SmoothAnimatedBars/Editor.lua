@@ -285,6 +285,11 @@ local TABS = {
             desc = "Golden glass over the end of your health bar while a shield is on you, Power Word: Shield or any "
                 .. "other. It flares as it soaks a hit and shatters when it ends.",
             color = { key = "shieldColor", label = "Colour", desc = "Its glow, rim and sparks." } },
+          { key = "manaCost", label = "Mana Cost While Casting", sub = "mana",
+            desc = "The mana your spell will cost charges up while you cast it. Only spells with a cast time have it. "
+                .. "Play Power to see it on a mana bar.",
+            opts = { { key = "manaCostBurst", label = "Burst into sparks as the spell lands" } },
+            slots = { Slot("manaCostColor", "Colour", "Colour", function() return ns.ManaCost.DefaultTheme() end) } },
       },
       rows = {
           { key = "weakenedSoul", label = "Weakened Soul", sub = "markers",
@@ -1239,7 +1244,8 @@ end
 -- and a strip of its colours, opening a drawer with what it does, its options, and its colours. A marker of several
 -- colours (marker.slots: the DoTs by school, the heals by kind) lists them two to a line; clicking one opens its tiles
 -- under the list, one at a time (card.openSlot), as a bar's Colour tab. The shield's one colour is a swatch
--- (marker.color). Each slot's tiles are made once and shown while it is open.
+-- (marker.color). Each slot's tiles are made once and shown while it is open. A marker of one slot (the mana cost) has
+-- no list: its tiles are always open.
 local SLOT_H, SLOT_GAP, STRIP_W = 22, 4, 42
 local ANCHOR_NAMES = { TOPLEFT = "Frame's Top Left", TOP = "Frame's Top", TOPRIGHT = "Frame's Top Right",
                        LEFT = "Frame's Left", CENTER = "Frame's Middle", RIGHT = "Frame's Right",
@@ -1409,9 +1415,13 @@ local function MarkerCard(page, marker, f)
         y = y + c.colorRow.height
     end
     c.slots = {}
+    local single = marker.slots and #marker.slots == 1
+    if single then c.openSlot = marker.slots[1] end
     if marker.slots then
-        Muted(Font(c.rest, "GameFontNormalSmall", "COLOURS", "LEFT")):SetPoint("TOPLEFT", 10, -y)
-        y = y + 16
+        local heading = Muted(Font(c.rest, "GameFontNormalSmall", "COLOURS", "LEFT"))
+        heading:SetPoint("TOPLEFT", 10, -y)
+        heading:SetShown(not single)
+        if not single then y = y + 16 end
         local sw = math.floor((LIST_W - 20 - SLOT_GAP) / 2)
         for i, slot in ipairs(marker.slots) do
             local col, line = (i - 1) % 2, math.floor((i - 1) / 2)
@@ -1436,9 +1446,10 @@ local function MarkerCard(page, marker, f)
                 ns.Core.Try(nil)
                 Refresh()
             end)
+            b:SetShown(not single)
             c.slots[i] = b
         end
-        y = y + math.ceil(#marker.slots / 2) * (SLOT_H + SLOT_GAP) + 4
+        if not single then y = y + math.ceil(#marker.slots / 2) * (SLOT_H + SLOT_GAP) + 4 end
         -- Over the open one's tiles: what it is.
         c.pickTitle = Font(c.rest, "GameFontNormal", "", "LEFT")
         c.pickTitle:SetPoint("TOPLEFT", 10, -(y + 2))
@@ -1504,6 +1515,7 @@ local function MarkerCard(page, marker, f)
                 if Get(slot.color) ~= "default" then changed = changed + 1 end
             end
             text = changed == 0 and "Their own colours" or (changed .. " of " .. #marker.slots .. " colours changed")
+            if single then text = changed == 0 and "Its own violet" or "Your colour" end
             if not on then text = "Nameplates only · " .. text end
         else
             text = Get(marker.color.key) == ns.Core.Defaults()[marker.color.key] and "Its own gold" or "Your colour"
@@ -1540,7 +1552,7 @@ local function MarkerCard(page, marker, f)
         c.rest:SetPoint("TOPRIGHT", 0, -restTop)
         if c.colorRow then c.colorRow.Refresh() end
         for _, b in ipairs(c.slots) do
-            local isOpen = c.openSlot == b.slot
+            local isOpen = open and c.openSlot == b.slot -- a closed card's tiles are not made
             Recolor(b.edges, isOpen and GOLD or EDGE)
             Paint(b.swatch, BarChoice(b.slot), nil, nil, b.slot)
             if isOpen then SlotPane(b) end

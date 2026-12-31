@@ -10,6 +10,7 @@ every file even when nothing changed, and those are not committed.
 
 - `hero`, `mage`, `rogue`; `warlock` and `rend` with the DoT marker; `priest` with the heal marker; `druid` with both.
 - `eating`: a meal up to its buff. `mana`: the build-up to mana regenerating.
+- `cost`: the mana a cast will cost, one Fireball landing and one cut short.
 - `fury`: a warrior's rage building to full and spent back to 40%.
 - `plates`: four Normal-style nameplates drawn from the captured plate art (`gallery.py`, `PLATES`), two with DoTs.
 - `prd`: a warrior's Personal Resource Display through a fight to furious rage and a bandage, on the same plate art, its

@@ -4,6 +4,13 @@ Player-facing notes for each release. Write for players: what they can now
 do or see, and what was broken and now works. Leave out internal changes.
 Sections are `### New` and `### Fixed`; skip one that would be empty.
 
+## 1.20.0
+
+### New
+- The mana your spell will cost charges up on your mana bar as you cast, and
+  bursts into sparks when the spell lands.
+- Pick its colour, or turn off the burst, under Combat > Mana & Rage.
+
 ## 1.19.1
 
 ### Fixed

@@ -1078,11 +1078,14 @@ end
 __castBars = { player = PlayerCastingBarFrame, target = TargetFrameSpellBar, focus = FocusFrameSpellBar }
 -- What each unit is casting, for UnitCastingInfo and UnitChannelInfo: { kind, name, trade, guid }, the name secret
 -- where asked; trade is its isTradeSkill (the sixth return, as the client's), true, false or secret, and guid the
--- castID (a cast's seventh return), the GUID its events carry.
+-- castID (a cast's seventh return), the GUID its events carry; from and to its start and end, in milliseconds (0 to 1000
+-- if not given).
 __casting = {}
 function UnitCastingInfo(unit)
     local c = __casting[unit]
-    if c and c.kind == "cast" then return c.name, c.name, 136243, 0, 1000, c.trade, c.guid, false, 1 end
+    if c and c.kind == "cast" then
+        return c.name, c.name, 136243, c.from or 0, c.to or 1000, c.trade, c.guid, false, 1
+    end
 end
 function UnitChannelInfo(unit)
     local c = __casting[unit]
@@ -1177,6 +1180,9 @@ do
     prd.HealthBarsContainer.healthBar.otherHealPrediction =
         prd.HealthBarsContainer.healthBar:CreateTexture(nil, "BORDER", nil, 5)
     prd.HealthBarsContainer.healthBar.otherHealPrediction:Hide()
+    -- And of the mana a cast will cost, a texture on the power bar (SetupPowerBar), hidden while there is none.
+    prd.PowerBar.ManaCostPredictionBar = prd.PowerBar:CreateTexture(nil, "BORDER", nil, 5)
+    prd.PowerBar.ManaCostPredictionBar:Hide()
     prd.PowerBar:SetStatusBarColor(0.1, 0.25, 1)
     prd.AlternatePowerBar:SetStatusBarColor(0, 0, 1)
     for _, bar in ipairs({ prd.HealthBarsContainer.healthBar, prd.PowerBar, prd.AlternatePowerBar }) do

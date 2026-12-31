@@ -63,7 +63,7 @@ def session(addon, on, extra, cls, party, saved_file=None, pre=None):
     else:
         settings = {k: k in on for k in BARS}
         settings.update(extra)
-        settings.update({"setupDone": True, "heals": False, "manaBuild": False})
+        settings.update({"setupDone": True, "heals": False, "manaBuild": False, "manaCost": False})
         saved = "{ " + ", ".join(f"{k} = {samelook.lua_value(v)}" for k, v in settings.items()) + " }"
     index = POWER.get(cls, (0, "MANA"))[0]
     lua.execute(f"""
