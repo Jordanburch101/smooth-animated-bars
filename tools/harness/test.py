@@ -410,7 +410,7 @@ OPTION_KEYS = ["playerHealth", "healthColor", "playerPower", "powerColor", "targ
                "dotPhysicalColor", "dotHolyColor", "dotFireColor", "dotNatureColor", "dotFrostColor", "dotShadowColor",
                "dotArcaneColor", "dotKillIconAnchor", "dotKillIconX", "dotKillIconY", "plateKillIconAnchor",
                "plateKillIconX", "plateKillIconY", "plateDots", "plateKillIcon", "plateMaxCount", "waves", "swirl", "bubbles", "sparkles", "ambient",
-               "lightning", "animationSpeed", "waveIntensity", "animationFps", "dots", "dotKillIcon", "heals", "shield", "weakenedSoul", "manaBuild", "rageFury", "externalBars", "externalColors",
+               "lightning", "animationSpeed", "waveIntensity", "animationFps", "dots", "dotKillIcon", "heals", "shield", "weakenedSoul", "manaBuild", "manaCost", "manaCostColor", "manaCostBurst", "rageFury", "externalBars", "externalColors",
                "playerHealthHeight", "playerPowerHeight", "targetHealthHeight", "targetPowerHeight",
                "focusHealthHeight", "focusPowerHeight", "petHealthHeight", "petPowerHeight", "totHealthHeight",
                "totPowerHeight", "partyHealthHeight", "partyPowerHeight",
@@ -2091,11 +2091,12 @@ mc = session("""{ setupDone = true, dots = true,
 mc.execute("function __click(b) b.scripts.OnClick(b) end; __ns.Editor.Open('combat')")
 CMB = "__ns.Editor.State().ui.pages.combat"
 MK = f"{CMB}.markers"
-check(mc.eval(f"#{MK}") == 3 and [mc.eval(f"{MK}[{i}].marker.label") for i in (1, 2, 3)]
-      == ["DoT Marker", "Heal Marker", "Shield"] and mc.eval(f"{MK}[1].drawer.shown")
+check(mc.eval(f"#{MK}") == 4 and [mc.eval(f"{MK}[{i}].marker.label") for i in (1, 2, 3, 4)]
+      == ["DoT Marker", "Heal Marker", "Shield", "Mana Cost While Casting"] and not mc.eval(f"{MK}[4].shown") and mc.eval(f"{MK}[1].drawer.shown")
       and not mc.eval(f"{MK}[2].drawer.shown") and mc.eval(f"{CMB}.rows.weakenedSoul.shown"),
-      "Markers: a card each for the DoT Marker, Heal Marker and Shield, the first open, Weakened Soul under them")
-check(mc.eval(f"{MK}[1].slots[1].pane") is None, "a colour's tiles are made the first time it opens, not before")
+      "Markers: a card each for the DoT Marker, Heal Marker and Shield, the first open, Weakened Soul under them (the "
+      "mana cost's is on another sub-tab)")
+check(mc.eval(f"{MK}[1].slots[1].pane") is None and mc.eval(f"{MK}[4].slots[1].pane") is None, "a colour's tiles are made the first time it opens, not before")
 check(mc.eval(f"{MK}[2].summary.text") == "Their own colours" and mc.eval(f"{MK}[3].summary.text") == "Its own gold"
       and mc.eval(f"#{MK}[1].slots") == 7 and mc.eval(f"#{MK}[2].slots") == 6 and mc.eval(f"{MK}[1].opts.dotKillIcon.shown"),
       "each says what it shows; the DoTs' card lists seven schools and the Kill Icon, the heals' six kinds")
@@ -3364,7 +3365,7 @@ check(pm.eval("SmoothAnimatedBarsSetup.shown") and pm.eval("(select(2, __liquid(
       "a missing atlas leaves that piece out: no mask, liquid uncut, no error")
 
 print("== DoT marker")
-dm = session("{ setupDone = true, heals = false, shield = false, weakenedSoul = false, manaBuild = false, rageFury = false }")
+dm = session("{ setupDone = true, heals = false, shield = false, weakenedSoul = false, manaBuild = false, manaCost = false, rageFury = false }")
 run(dm, 0.5)
 check(dm.eval("__ns.Core.db.dots") is False and not dm.eval("__ns.Dots.IsEnabled()")
       and dm.eval("(__ns.Marker.State())") is None, "off by default: no tracking, no marker built")
@@ -4799,9 +4800,393 @@ mr.execute("__fire('PLAYER_DEAD')")
 check(mr.eval("__ns.ManaRule.Left()") is None, "dying ends the wait")
 check(not any("Error" in m for m in chat(mr)), "no errors")
 
+print("== the mana a cast will cost")
+check(lua.eval("__ns.Core.db.manaCost") is True, "on by default")
+mc = session("{ setupDone = true, heals = false, manaBuild = false }")
+mc.execute("""
+    __player.power = 0
+    __fire('UNIT_DISPLAYPOWER', 'player')
+    __spells[133] = { 'Fireball', 'Hurls a fiery ball.' }
+    __spellCosts[133] = { { type = 0, name = 'MANA', cost = __secret() } }
+    __spells[5019] = { 'Shoot', 'Shoots a wand.' }
+    __seg = PlayerFrame.manabar.ManaCostPredictionBar
+    -- A cast as the game sends it, and its segment as UnitFrame.lua shows and hides it.
+    function __begin(guid, id, dur, costs)
+        local now = GetTime() * 1000
+        __casting.player = { kind = 'cast', name = 'Spell', trade = false, guid = guid, from = now, to = now + dur * 1000 }
+        __seg:SetShown(costs ~= false)
+        __fire('UNIT_SPELLCAST_START', 'player', guid, id)
+    end
+    function __finish(guid, id, event)
+        __casting.player = nil
+        __seg:Hide()
+        if event then __fire(event, 'player', guid, id) end
+        __fire('UNIT_SPELLCAST_STOP', 'player', guid, id)
+        if not event then __fire('UNIT_SPELLCAST_SUCCEEDED', 'player', guid, id) end
+    end
+    function __mc() return (__ns.ManaCost.State())[PlayerFrame.manabar] end
+    function __mcLiquid() return __mc().liquids[1].liquid end
+    function __sparks()
+        local n = 0
+        for _, m in ipairs(__mcLiquid().motes) do if m.active and m.tex.shown then n = n + 1 end end
+        return n
+    end
+""")
+run(mc, 0.2)
+MC = "__mc()"
+check(mc.eval(MC + " ~= nil and not " + MC + ".clip.shown"), "a liquid is ready on the player's mana bar, hidden with no cast")
+check(mc.eval("""(function()
+    local out = {}
+    for _, m in pairs((__ns.ManaCost.State())) do out[#out + 1] = m.label end
+    table.sort(out)
+    return table.concat(out, ', ')
+end)()""") == "Personal Resource Display, player frame", "and on the Personal Resource Display's, and no other bar")
+mc.execute("__begin('Cast-1', 133, 2)")
+run(mc, 0.1)
+check(mc.eval(MC + ".clip.shown and " + MC + ".liquids[1].pool.shown"), "a cast with a cost shows it")
+check(mc.eval("issecretvalue(" + MC + ".liquids[1].run.value)"), "its secret cost goes to the client's bar as it is")
+check(mc.eval(MC + ".liquids[1].run.points.TOPLEFT.rel == __ns.Bars.Edge(PlayerFrame.manabar)"),
+      "from the edge of the mana's own liquid")
+check(mc.eval("__seg.Fill.alpha") == 0, "the game's flat segment is transparent meanwhile")
+early, calm = mc.eval("__mcLiquid().energy"), mc.eval("__mcLiquid().charge")
+run(mc, 1.7)
+late = mc.eval("__mcLiquid().energy")
+check(late > 0.6 and mc.eval("__mcLiquid().charge") > 1.4 and mc.eval("__mcLiquid().inflowMix") > 0.3,
+      f"it charges up as the cast goes on ({early:.2f} to {late:.2f})")
+before = mc.eval("__sparks()")
+mc.execute("__finish('Cast-1', 133)")
+run(mc, 0.1)
+burst = mc.eval("__sparks()")
+check(burst > before + 25, f"and bursts into sparks as the spell lands ({before} to {burst})")
+check(mc.eval("__mcLiquid().motes[1].tex.parent == " + MC + ".sparks"), "the sparks in a frame that does not cut them")
+run(mc, 0.4)
+check(mc.eval(MC + ".clip.shown and not " + MC + ".liquids[1].pool.shown"), "the liquid goes, its sparks flying on")
+run(mc, 1.6)
+check(not mc.eval(MC + ".clip.shown") and mc.eval("__seg.Fill.alpha") == 1 and mc.eval("select(2, __ns.ManaCost.State()) == nil"),
+      "then everything is hidden and the game's segment has its alpha back")
+
+mc.execute("__begin('Cast-2', 133, 2)")
+run(mc, 1)
+mc.execute("__fire('UNIT_SPELLCAST_FAILED', 'player', 'Cast-3', 133); "
+           "__fire('UNIT_SPELLCAST_SUCCEEDED', 'player', 'Cast-4', 20572)")
+run(mc, 0.1)
+check(mc.eval("select(2, __ns.ManaCost.State()).phase") == "casting", "another spell pressed during the cast changes nothing")
+mc.execute("__fire('UNIT_SPELLCAST_START', 'player', nil, 133)")
+run(mc, 0.1)
+check(mc.eval("select(2, __ns.ManaCost.State()).guid") == "Cast-2",
+      "nor does the second start, with no GUID, that casting out of a form sends")
+for guid in ("__secret()", "nil"):
+    mc.execute(f"__fire('UNIT_SPELLCAST_FAILED', 'player', {guid}, 133)")
+    run(mc, 0.1)
+    check(mc.eval("select(2, __ns.ManaCost.State()).phase") == "casting",
+          f"nor the same spell pressed again, its failure's GUID {'secret' if guid != 'nil' else 'missing'}")
+before = mc.eval("__sparks()")
+mc.execute("__finish('Cast-2', 133, 'UNIT_SPELLCAST_INTERRUPTED')")
+run(mc, 0.1)
+check(mc.eval("select(2, __ns.ManaCost.State()).phase") == "cancelled" and mc.eval("__sparks()") <= before + 5
+      and mc.eval(MC + ".liquids[1].run.value") == 0, "cut short, it draws back into the mana with no burst")
+run(mc, 2)
+check(not mc.eval(MC + ".clip.shown"), "and is gone")
+
+mc.execute("__begin('Cast-5', 133, 1)")
+run(mc, 0.9)
+before = mc.eval("__sparks()")
+mc.execute("__finish('Cast-5', 133); __begin('Cast-6', 133, 1)")
+run(mc, 0.1)
+check(mc.eval("__sparks()") > before + 25 and mc.eval("select(2, __ns.ManaCost.State()).guid") == "Cast-6"
+      and mc.eval(MC + ".liquids[1].pool.shown and " + MC + ".liquids[1].pool.alpha == 1"),
+      "a cast queued right behind another: the first bursts, the next begins")
+check(mc.eval("__mcLiquid().energy") < 1.6 and mc.eval("select(2, __ns.ManaCost.State()).phase") == "casting",
+      "and goes on casting")
+mc.execute("__finish('Cast-6', 133)")
+run(mc, 2)
+
+# The game's segment taken away with the cast still going, as the Personal Resource Display's is when any other spell is
+# pressed (its own UNIT_SPELLCAST_FAILED), and given back.
+mc.execute("__begin('Cast-P', 133, 3)")
+run(mc, 1)
+mc.execute("__seg:Hide(); __fire('UNIT_SPELLCAST_FAILED', 'player', 'Cast-Q', 116)")
+run(mc, 0.1)
+check(mc.eval(MC + ".liquids[1].pool.shown and " + MC + ".liquids[1].pool.alpha < 1 and " + MC + ".liquids[1].run.value == 0"),
+      "the segment gone in mid-cast: ours drains and fades, not gone at once")
+run(mc, 0.8)
+gone = not mc.eval(MC + ".clip.shown")
+mc.execute("__seg:Show()")
+run(mc, 0.1)
+check(gone and mc.eval(MC + ".liquids[1].pool.shown and " + MC + ".liquids[1].pool.alpha == 1"), "and it comes again with it")
+mc.execute("__seg:Hide()")
+run(mc, 1)
+before = mc.eval("__sparks()")
+mc.execute("__finish('Cast-P', 133)")
+run(mc, 0.1)
+check(mc.eval("__sparks()") <= before, "gone long before the spell lands: no burst out of nothing")
+run(mc, 2)
+# Neither the cast nor its spell readable: an instant used meanwhile is not its landing, its own success is.
+mc.execute("__begin('Cast-U', 133, 2); local c = select(2, __ns.ManaCost.State()); c.guid, c.spellID = __secret(), __secret()")
+run(mc, 0.5)
+mc.execute("__fire('UNIT_SPELLCAST_SUCCEEDED', 'player', __secret(), __secret())")
+run(mc, 0.5)
+check(mc.eval("select(2, __ns.ManaCost.State()).phase") == "casting", "a success nobody can place does not land a running cast")
+mc.execute("""
+    __fire('UNIT_SPELLCAST_SUCCEEDED', 'player', __secret(), __secret())
+    __casting.player = nil; __seg:Hide()
+    __fire('UNIT_SPELLCAST_STOP', 'player', __secret(), __secret())
+""")
+run(mc, 0.05)
+check(mc.eval("select(2, __ns.ManaCost.State()).phase") == "landed", "until its end is heard with one")
+run(mc, 2)
+
+mc.execute("__begin('Cast-V', 133, 1); local c = select(2, __ns.ManaCost.State()); c.guid, c.spellID = __secret(), __secret()")
+run(mc, 0.9)
+before = mc.eval("__sparks()")
+mc.execute("""
+    __fire('UNIT_SPELLCAST_SUCCEEDED', 'player', __secret(), __secret())
+    __fire('UNIT_SPELLCAST_STOP', 'player', __secret(), __secret())
+    __begin('Cast-W', 133, 1)
+""")
+run(mc, 0.05)
+check(mc.eval("__sparks()") > before + 25 and mc.eval("select(2, __ns.ManaCost.State()).guid") == "Cast-W",
+      "nor is its burst lost with a spell queued right behind it")
+# The segment gone just before the landing.
+mc.execute("__seg:Hide(); __fire('UNIT_SPELLCAST_FAILED', 'player', 'Cast-X', 116)")
+run(mc, 0.15)
+faded = mc.eval(MC + ".liquids[1].pool.alpha")
+mc.execute("__finish('Cast-W', 133)")
+run(mc, 0.02)
+check(mc.eval("issecretvalue(" + MC + ".liquids[1].run.value)") and mc.eval(MC + ".liquids[1].pool.alpha") <= faded < 1,
+      "landing just after it began to go: it bursts from its full length, never brighter again")
+run(mc, 0.4)
+check(mc.eval(MC + ".clip.shown") and not mc.eval(MC + ".liquids[1].pool.shown"), "and goes, its sparks flying on")
+was = mc.eval("__mcLiquid().motes[1] and __mcLiquid().t")
+run(mc, 0.1)
+check(mc.eval("__mcLiquid().t") > was, "which are moved without it")
+run(mc, 2)
+mc.execute("__begin('Cast-Y', 133, 2)")
+run(mc, 0.3)
+mc.execute("PlayerFrame.manabar:SetMinMaxValues(0, 3500)")
+run(mc, 0.2)
+check(mc.eval("select(2, " + MC + ".liquids[1].run:GetMinMaxValues())") == 3500, "the most mana changing in mid-cast is followed")
+mc.execute("__finish('Cast-Y', 133); __player.power = 1; __fire('UNIT_DISPLAYPOWER', 'player')")
+run(mc, 0.05)
+check(not mc.eval(MC + ".clip.shown"), "a shift out of mana takes it away at once")
+mc.execute("__player.power = 0; __fire('UNIT_DISPLAYPOWER', 'player')")
+run(mc, 0.3)
+
+mc.execute("__begin('Cast-L', 133, 1)")
+run(mc, 0.5)
+mc.execute("__casting.player = nil; __seg:Hide()")
+run(mc, 3.5)
+check(mc.eval("select(2, __ns.ManaCost.State()) == nil") and not mc.eval(MC + ".clip.shown"),
+      "a cast whose end is never heard (a loading screen) is let go once overdue")
+mc.execute("__begin('Cast-7', 133, 1, false)")
+run(mc, 0.2)
+check(not mc.eval(MC + ".clip.shown"), "nothing while the game shows no segment")
+mc.execute("__finish('Cast-7', 133)")
+run(mc, 0.2)
+mc.execute("__begin('Cast-8', 5019, 1, false)")
+run(mc, 0.2)
+check(mc.eval("select(2, __ns.ManaCost.State()) == nil"), "a spell with no cost starts nothing")
+mc.execute("__finish('Cast-8', 5019); __player.power = 3; __fire('UNIT_DISPLAYPOWER', 'player'); __begin('Cast-9', 133, 1)")
+run(mc, 0.2)
+check(not mc.eval(MC + ".clip.shown"), "nothing while the bar shows another power")
+mc.execute("__finish('Cast-9', 133); __player.power = 0; __fire('UNIT_DISPLAYPOWER', 'player')")
+run(mc, 0.2)
+mc.execute("""
+    __realShown = __seg.IsShown
+    function __seg:IsShown() return __secret(true) end
+    __spellCosts[133] = { { type = __secret(), name = __secret(), cost = __secret() } }
+    __begin('Cast-10', 133, 1)
+""")
+run(mc, 0.2)
+check(mc.eval(MC + ".clip.shown"), "a secret answer from the game's segment, and a secret kind of cost, count as shown")
+mc.execute("SlashCmdList.SMOOTHANIMATEDBARS('mana')")
+check(any("mana cost (player frame): showing, game's segment secret" in m for m in chat(mc))
+      and any("CASTING, cost secret, time 1.0 s" in m for m in chat(mc)), "/sab mana reports it")
+mc.execute("__settings.manaCost:SetValue(false)")
+check(not mc.eval(MC + ".clip.shown") and mc.eval("__seg.Fill.alpha") == 1, "off: gone at once, the game's segment back")
+mc.execute("__seg.IsShown = nil; __finish('Cast-10', 133); __begin('Cast-11', 133, 1)")
+run(mc, 0.2)
+check(not mc.eval(MC + ".clip.shown") and mc.eval("__seg.Fill.alpha") == 1, "and casts show none")
+check(not any("Error" in m for m in chat(mc)), "no errors")
+
+# Its colour and its burst.
+mc = session("{ setupDone = true, heals = false, manaBuild = false, manaCostColor = 'fire' }", """
+    __player.power = 0
+    __spells[133] = { 'Fireball', 'Hurls a fiery ball.' }
+    __spellCosts[133] = { { type = 0, name = 'MANA', cost = 42 } }""")
+mc.execute("""
+    function __click(b) b.scripts.OnClick(b) end
+    function __mcLiquid() return (__ns.ManaCost.State())[PlayerFrame.manabar].liquids[1].liquid end
+    function __front(l) return table.concat(l.theme.fillB, ',') end
+    function __of(key) return table.concat(__ns.Themes.list[key].fillB, ',') end
+    function __sparks()
+        local n = 0
+        for _, m in ipairs(__mcLiquid().motes) do if m.active and m.tex.shown then n = n + 1 end end
+        return n
+    end
+    function __castOne(id, dur)
+        local seg, now = PlayerFrame.manabar.ManaCostPredictionBar, GetTime() * 1000
+        __casting.player = { kind = 'cast', name = 'Spell', trade = false, guid = id, from = now, to = now + dur * 1000 }
+        seg:Show()
+        __fire('UNIT_SPELLCAST_START', 'player', id, 133)
+    end
+    function __land(id)
+        __casting.player = nil
+        PlayerFrame.manabar.ManaCostPredictionBar:Hide()
+        __fire('UNIT_SPELLCAST_STOP', 'player', id, 133)
+        __fire('UNIT_SPELLCAST_SUCCEEDED', 'player', id, 133)
+    end
+""")
+run(mc, 0.2)
+check(mc.eval("__front(__mcLiquid()) == __of('fire')"), "a theme picked for it is its liquid's")
+check(mc.eval("""(function()
+    local l = __mcLiquid()
+    if #l.ambient < 2 then return false end
+    for _, em in ipairs(l.ambient) do
+        if (em.area ~= 'front' and em.area ~= 'vapour') or em.texture ~= 'Spark' or not em.life then return false end
+    end
+    return true
+end)()"""), "with that theme's particles, off its front alone (its body lies under all the mana)")
+mc.execute("__castOne('Cast-1', 1)")
+run(mc, 0.9)
+hot = mc.eval("__mcLiquid().inflowTheme.fillB")
+check(hot[1] == 1 and abs(hot[2] - (0.44 + 0.56 / 2)) < 0.01, "it charges up toward a paler shade of the theme's own")
+mc.execute("__settings.manaCostBurst:SetValue(false); __land('Cast-1')")
+run(mc, 0.05)
+quiet = mc.eval("__sparks()")
+run(mc, 2)
+mc.execute("__settings.manaCostBurst:SetValue(true); __castOne('Cast-2', 1)")
+run(mc, 0.9)
+mc.execute("__land('Cast-2')")
+run(mc, 0.05)
+check(mc.eval("__sparks()") > quiet + 25, f"the burst off: it lands with no sparks of it ({quiet}), on again: with them")
+run(mc, 2)
+for how in ("landed", "cancelled"):
+    mc.execute("__settings.manaCostColor:SetValue('frost'); __castOne('Cast-F', 1)")
+    run(mc, 0.9)
+    mc.execute("__land('Cast-F')" if how == "landed" else """__casting.player = nil
+        PlayerFrame.manabar.ManaCostPredictionBar:Hide()
+        __fire('UNIT_SPELLCAST_STOP', 'player', 'Cast-F', 133)""")
+    run(mc, 0.1)
+    young = """(function()
+        local n = 0
+        for _, m in ipairs(__mcLiquid().motes) do if m.active and m.ambient and m.age < 0.3 then n = n + 1 end end
+        return n
+    end)()"""
+    run(mc, 0.7)
+    late = mc.eval(young)
+    run(mc, 3.8)
+    check(late == 0 and not mc.eval("(__ns.ManaCost.State())[PlayerFrame.manabar].clip.shown"),
+          f"{how}: a theme's own particles stop with the cast, and the last go by themselves")
+mc.execute("__castOne('Cast-G', 2)")
+run(mc, 1.5)
+check(mc.eval("__mcLiquid().ambientGain") == 1 and mc.eval("#__mcLiquid().liveMotes") > 0, "and come again with the next")
+mc.execute("__land('Cast-G'); __settings.manaCostColor:SetValue('fire')")
+run(mc, 1)
+mc.execute("__ns.Core.Try('manaCostColor', 'frost')")
+tried = mc.eval("__front(__mcLiquid()) == __of('frost')")
+mc.execute("__ns.Core.Try(nil)")
+check(tried and mc.eval("__front(__mcLiquid()) == __of('fire')"), "a tile tried shows on it, and goes with the mouse")
+mc.execute("__ns.Core.Try('healHolyColor', 'frost'); __ns.Core.Try(nil); __settings.manaCostColor:SetValue('default')")
+check(abs(mc.eval("__mcLiquid().theme.fillB[3]") - 0.95) < 0.001, "Default is its own violet again")
+mc.execute("__settings.manaCostColor:SetValue('prismatic'); __castOne('Cast-R', 1)")
+run(mc, 0.95)
+paler = mc.eval("""(function()
+    local l = __mcLiquid()
+    local _, own = __ns.Themes.list.prismatic:Colors(l.t, 1)
+    local _, b = l.theme:Colors(l.t, 1)
+    return b[1] + b[2] + b[3] - own[1] - own[2] - own[3]
+end)()""")
+check(paler > 0.1, f"Prismatic, whose colours change by themselves, turns paler as it charges too ({paler:.2f})")
+mc.execute("__land('Cast-R')")
+run(mc, 2)
+for theme in mc.eval("__ns.Themes.order").values():
+    mc.execute(f"__settings.manaCostColor:SetValue({theme!r}); __castOne('T', 0.3)")
+    run(mc, 0.3)
+    mc.execute("__land('T')")
+    run(mc, 0.1)
+check(not any("Error" in m for m in chat(mc)), "every theme works on it")
+mc.execute("__settings.manaCostColor:SetValue('default'); __ns.Editor.Open('mana')")
+MP = "__ns.Editor.State().ui.pages.combat"
+MCARD = MP + ".markers[4]"
+check(mc.eval(MCARD + ".marker.key") == "manaCost" and mc.eval(MCARD + ".shown") and not mc.eval(MP + ".markers[1].shown"),
+      "it has a card on the Mana & Rage sub-tab")
+mc.execute(f"__click({MCARD}.header)")
+check(mc.eval(MCARD + ".drawer.shown and " + MCARD + ".slots[1].pane.shown and not " + MCARD + ".slots[1].shown")
+      and mc.eval(MCARD + ".summary.text") == "Its own violet", "opened, its colour tiles show at once")
+mc.execute(f"__click({MCARD}.slots[1].pane.tiles.fire)")
+check(mc.eval("__ns.Core.Get('manaCostColor')") == "fire" and mc.eval(MCARD + ".summary.text") == "Your colour",
+      "a tile picks it")
+mc.execute(f"__click({MCARD}.opts.manaCostBurst)")
+check(mc.eval("__ns.Core.Get('manaCostBurst')") is False, "and the burst has its box")
+# The editor's examples cast.
+mc.execute("""
+    for _, e in pairs(__ns.Editor.State().ui.examples) do if e.SetScene then e:SetScene('power') end end
+    function __demos(what)
+        local n = 0
+        for _, m in pairs((select(3, __ns.ManaCost.State()))) do
+            if m[what] and not m.err then n = n + 1 end
+        end
+        return n
+    end""")
+seen = 0
+for _ in range(30):
+    run(mc, 0.1)
+    seen = max(seen, mc.eval("__demos('on')"))
+check(seen >= 1 and mc.eval("__demos('bar')") >= 1, f"the examples cast in the Power scene, showing it ({seen})")
+check(mc.eval("""(function()
+    for _, m in pairs((select(3, __ns.ManaCost.State()))) do
+        if m.err or __front(m.liquids[1].liquid) ~= __of('fire') then return false end
+    end
+    return true
+end)()"""), "in the colour picked")
+mc.execute("__settings.manaCost:SetValue(false)")
+run(mc, 3)
+check(mc.eval("__demos('on')") == 0, "and not with it off")
+check(not any("Error" in m for m in chat(mc)), "no errors")
+odd = session("{ setupDone = true, global = { manaCostColor = 'user:9' } }")
+check(odd.eval("__ns.Core.Get('manaCostColor')") == "default", "a saved theme that is gone goes back to its own")
+
+# The Personal Resource Display, whose segment is a texture on the bar, and our taller player frame.
+mc = session("{ setupDone = true, heals = false, manaBuild = false, playerPowerHeight = 16 }", """
+    __player.power = 0
+    PersonalResourceDisplayFrame:Show()
+    __spells[133] = { 'Fireball', 'Hurls a fiery ball.' }
+    __spellCosts[133] = { { type = 0, name = 'MANA', cost = 42 } }""")
+run(mc, 1.5)
+# The first cast after login in a fight: our taller frame, which comes after login, is ready as the fight starts.
+mc.execute("__fire('PLAYER_REGEN_DISABLED'); __combat = true")
+mc.execute("""
+    __casting.player = { kind = 'cast', name = 'Spell', trade = false, guid = 'Cast-1', from = GetTime() * 1000,
+                         to = GetTime() * 1000 + 2000 }
+    PlayerFrame.manabar.ManaCostPredictionBar:Show()
+    PersonalResourceDisplayFrame.PowerBar.ManaCostPredictionBar:Show()
+    __fire('UNIT_SPELLCAST_START', 'player', 'Cast-1', 133)
+    function __where()
+        local out = {}
+        for _, m in pairs((__ns.ManaCost.State())) do if m.clip.shown then out[#out + 1] = m.label end end
+        table.sort(out)
+        return table.concat(out, ', ')
+    end
+""")
+run(mc, 0.5)
+check(mc.eval("__where()") == "Personal Resource Display, taller player frame",
+      f"it shows on the Personal Resource Display and our taller frame, not on the game's under it ({mc.eval('__where()')})")
+check(mc.eval("""(function()
+    for bar, m in pairs((__ns.ManaCost.State())) do
+        local p = m.liquids[1].pool.points.BOTTOMRIGHT -- laid out as it first shows
+        if not m.spec.mask or (m.clip.shown and m.clip.points.BOTTOMRIGHT.x + p.x ~= 0) then return false end
+        if m.label == 'Personal Resource Display' and not m.spec.raised then return false end
+    end
+    return true
+end)()"""), "each is cut by its bar's mask and at the bar's end, only its sparks flying past")
+check(mc.eval("PersonalResourceDisplayFrame.PowerBar.ManaCostPredictionBar.alpha") == 0
+      and mc.eval("__ns.TallFrames.Bars()[2] ~= nil"), "the display's own segment transparent meanwhile")
+check(not any("Error" in m for m in chat(mc)), "no errors")
+
 print("== rage fury")
 check(lua.eval("__ns.Core.db.rageFury") is True, "on by default")
-rf = session("{ setupDone = true, heals = false, shield = false, weakenedSoul = false, dots = false, manaBuild = false }")
+rf = session("{ setupDone = true, heals = false, shield = false, weakenedSoul = false, dots = false, manaBuild = false, manaCost = false }")
 rf.execute("""
     __spellCosts[78] = { { type = 1, name = 'RAGE', cost = 15 } }
     __spellCosts[6673] = {}
@@ -6806,9 +7191,9 @@ real = whatsnew_data.parse(open(os.path.join(HERE, "..", "..", "CHANGELOG.md"), 
 DATA = whatsnew_data.lua(real)
 
 
-def wn_session(saved, version):
+def wn_session(saved, version, data=None):
     lua = session(saved, f"__addonVersion = {version!r}")
-    lua.globals().__wnd = DATA
+    lua.globals().__wnd = data or DATA
     lua.execute("assert(loadstring(__wnd))(nil, __ns)")
     return lua
 
@@ -6864,8 +7249,10 @@ check(heads == f"{real[0]['version']},{real[1]['version']}" and notes == want,
 def titled(v):
     return [n[0] for _, ns_ in v["sections"] for n in ns_ if isinstance(n, tuple)]
 upto = next(i for i, v in enumerate(real) if titled(v))
-titles = [t for v in real[:upto + 1] for t in titled(v)]
-wn = wn_session(f"{{ setupDone = true, whatsNewSeen = {real[upto + 1]['version']!r} }}", newest)
+titles = titled(real[upto])
+# As that version's own build: the window shows eight versions at most, and there may be more since.
+wn = wn_session(f"{{ setupDone = true, whatsNewSeen = {real[upto + 1]['version']!r} }}", real[upto]["version"],
+                whatsnew_data.lua(real[upto:]))
 wn.execute("__fire('PLAYER_LOGIN')")
 run(wn, 7)
 shown_titles = wn.eval("""(function()
@@ -6876,8 +7263,7 @@ shown_titles = wn.eval("""(function()
     return out
 end)()""")
 check(titles and all(shown_titles[t] for t in titles),
-      f"a note's title shows on a line of its own ({len(titles)} titles from {real[0]['version']} to "
-      f"{real[upto]['version']})")
+      f"a note's title shows on a line of its own ({len(titles)} titles in {real[upto]['version']})")
 
 wn = wn_session(f"{{ setupDone = true, whatsNewSeen = {newest!r} }}", newest)
 wn.execute("__fire('PLAYER_LOGIN')")

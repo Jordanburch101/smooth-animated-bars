@@ -152,6 +152,11 @@ local DEFAULTS = {
     weakenedSoul = true,
     -- The build-up on the mana bar through the wait before mana regenerates (ManaRule.lua)
     manaBuild   = true,
+    -- The mana the spell being cast will cost, charging up on the mana bar until it lands (ManaCost.lua)
+    manaCost    = true,
+    -- Its colour, "default" for its own violet or a theme key, and whether it bursts into sparks as the spell lands
+    manaCostColor = "default",
+    manaCostBurst = true,
     -- The rage bar growing furious as it fills, and bursting when rage is spent (Bars.lua, Fury)
     rageFury    = true,
     -- The unit frames' bar heights, the game's by default. Taller, a frame of ours is drawn in place
@@ -217,7 +222,7 @@ local FOLLOWS = { target = "player", pet = "player", focus = "target", tot = "ta
 -- The markers' colour settings ("default" or a theme key), and the one that is a colour (the shield's).
 local EFFECT_COLOR_KEYS = { "healHolyColor", "healNatureColor", "healBandageColor", "healFoodColor", "healDrinkColor",
                             "healOthersColor", "dotPhysicalColor", "dotHolyColor", "dotFireColor", "dotNatureColor",
-                            "dotFrostColor", "dotShadowColor", "dotArcaneColor" }
+                            "dotFrostColor", "dotShadowColor", "dotArcaneColor", "manaCostColor" }
 local IS_EFFECT_COLOR = {}
 for _, key in ipairs(EFFECT_COLOR_KEYS) do IS_EFFECT_COLOR[key] = true end
 
@@ -226,6 +231,7 @@ for _, key in ipairs(EFFECT_COLOR_KEYS) do IS_EFFECT_COLOR[key] = true end
 local function RecolorMarkers(setting)
     ns.Marker.Recolor(nil, setting)
     ns.HealMarker.Recolor(nil, setting)
+    ns.ManaCost.Recolor(nil, setting)
 end
 
 -- A colour being tried in the editor (a tile under the mouse): { key = a colour setting, choice }, shown by every bar
@@ -326,6 +332,7 @@ local SETTING_APPLY = {
     shield      = function() ns.Shield.Apply() end,
     weakenedSoul = function() ns.Soul.Apply() end,
     manaBuild   = function() ns.ManaRule.Apply() end,
+    manaCost    = function() ns.ManaCost.Apply() end,
     plateHealth = function() ApplyBars(false); ns.Marker.Apply() end,
     plateDots   = function() ns.Marker.Apply() end,
     plateKillIcon = function()
@@ -387,6 +394,7 @@ local function ApplyEffects()
     ns.Bars.ApplyOptions()
     ns.Marker.ApplyOptions()
     ns.HealMarker.ApplyOptions()
+    ns.ManaCost.ApplyOptions()
     ns.Shield.ApplyOptions()
 end
 for _, key in ipairs(EFFECTS) do
@@ -644,6 +652,7 @@ local function ApplyAll(wasExternal, how, from)
         ns.Shield.Apply()
         ns.Soul.Apply()
         ns.ManaRule.Apply()
+        ns.ManaCost.Apply()
         ApplyEffects()
         -- What the markers' own Apply leaves as it was: the kill icons' places and the liquids' colours (a review
         -- found both kept the old profile's until a reload).
@@ -817,6 +826,7 @@ local function ThemesChanged(key)
     ns.Bars.ApplyColorsFor(key)
     ns.Marker.Recolor(key)
     ns.HealMarker.Recolor(key)
+    ns.ManaCost.Recolor(key)
     if ns.Editor and ns.Editor.Refresh then ns.Editor.Refresh() end
 end
 
@@ -1159,6 +1169,7 @@ events:SetScript("OnEvent", ns.Timed("setup and settings: events", function(self
         ns.Shield.Apply()
         ns.Soul.Apply()
         ns.ManaRule.Apply()
+        ns.ManaCost.Apply()
         ns.Adaptors.Start() -- other unit frame addons' own bars, for those that do not hand them over (Adaptors/)
         ns.TallFrames.Start() -- taller player and target bars, on a frame of ours (TallFrames.lua)
         -- The settings page's preview, once the bars are set up and before the settings panel can be open.
@@ -1549,6 +1560,7 @@ SlashCmdList.SMOOTHANIMATEDBARS = function(input)
         Core.Print(ns.Soul.Test())
     elseif cmd == "mana" then
         for _, line in ipairs(ns.ManaRule.Debug(15)) do Core.Print(line) end
+        for _, line in ipairs(ns.ManaCost.Debug()) do Core.Print(line) end
     elseif cmd == "self" then
         for _, line in ipairs(ns.SelfProbe.Debug(8)) do Core.Print(line) end
     elseif cmd == "self on" or cmd == "self off" then

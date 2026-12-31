@@ -164,7 +164,7 @@ def session(addon, cls, power, settings, party, reversed_bar):
     lua.execute("math.randomseed(20261126)")
     s = {k: True for k in BARS}
     # At Unlimited: the drawing is what is compared, not the Animation Frame Rate (a setting that changes it on purpose).
-    s.update({"setupDone": True, "heals": False, "manaBuild": False, "animationFps": 150})
+    s.update({"setupDone": True, "heals": False, "manaBuild": False, "manaCost": False, "animationFps": 150})
     # The cast bars off: none casts in these scenarios, and built (hidden) they take texture ids, which would shift every
     # later texture's against a ref from before them (samelook matches textures by id).
     s.update({"castBar": False, "targetCastBar": False, "focusCastBar": False})

@@ -103,8 +103,10 @@ local POINTS = { 0, 1, 3, 5, 0, 1, 0, 0 }
 
 -- Scenes the frames can play instead (the editor's buttons): the fight above, the player taking a beating, being healed
 -- back up, and spending power and getting it back. Each is rows as SCRIPT's, looped, with the DoTs only in the fight.
+-- casts: the falls in the player's power that are a spell's cost, taken off as its cast starts, as the game does:
+-- { the row it falls at, seconds the cast takes }. The mana cost shows on them (ManaCost.lua) while the bar shows mana.
 local SCENES = {
-    fight = { rows = SCRIPT, dots = DOTS, points = POINTS, loop = LOOP },
+    fight = { rows = SCRIPT, dots = DOTS, points = POINTS, loop = LOOP, casts = { { 5, 1.8 } } },
     damage = { loop = 6.0, points = 3, rows = {
         { 0.0, 1.00, 0.60, 1.00, 0.90 },
         { 0.8, 0.82, 0.60, 1.00, 0.90 },
@@ -134,14 +136,14 @@ local SCENES = {
         { { "bandage", 20 } },
         {},
     } },
-    power = { loop = 6.4, points = { 0, 1, 3, 5, 5, 0, 0 }, rows = {
+    power = { loop = 8.8, points = { 0, 1, 3, 5, 5, 0, 0 }, casts = { { 2, 1.7 }, { 3, 1.7 }, { 4, 1.7 } }, rows = {
         { 0.0, 1.00, 1.00, 1.00, 1.00 },
         { 0.8, 1.00, 0.72, 1.00, 0.80 },
-        { 1.6, 1.00, 0.45, 1.00, 0.60 },
-        { 2.4, 1.00, 0.18, 1.00, 0.40 },
-        { 3.4, 1.00, 0.40, 1.00, 0.55 },
-        { 4.2, 1.00, 0.70, 1.00, 0.75 },
-        { 5.0, 1.00, 1.00, 1.00, 1.00 },
+        { 2.5, 1.00, 0.45, 1.00, 0.60 },
+        { 4.2, 1.00, 0.18, 1.00, 0.40 },
+        { 6.2, 1.00, 0.40, 1.00, 0.55 },
+        { 6.9, 1.00, 0.70, 1.00, 0.75 },
+        { 7.6, 1.00, 1.00, 1.00, 1.00 },
     } },
 }
 Preview.SCENES = { "fight", "damage", "heal", "power" }
@@ -556,6 +558,20 @@ local function RowAt(scene, t)
     return found, index
 end
 
+-- The spell the player casts in a scene, t seconds into it, on an example's power bar.
+local function PlayCast(bar, scene, t, dt, token)
+    if token ~= "MANA" then return end
+    t = t % scene.loop
+    local id, cost, progress
+    for _, cast in ipairs(scene.casts or {}) do
+        local row, before = scene.rows[cast[1]], scene.rows[cast[1] - 1]
+        if t >= row[1] and t < row[1] + cast[2] then
+            id, cost, progress = cast, (before[3] - row[3]) * bar.max, (t - row[1]) / cast[2]
+        end
+    end
+    ns.ManaCost.Demo(bar, dt, id, cost, progress)
+end
+
 -- A group's member i (party, raid, nameplates) in one of the frames' scenes, each a little behind the one before.
 local function GroupRow(name, t, i)
     return RowAt(SCENES[name], t - i * 0.35)
@@ -711,6 +727,7 @@ local function Frame(parent, which, as, live)
         token, powerMax, info = "MANA", 350, PowerBarColor and PowerBarColor.MANA
     end
     local key = as or which
+    f.token = token
     -- With threat colours on (Bars.threat), a target's or focus's example shows the safe one, as its plate does.
     f.health = Bar(f, top, L.health, { key = key .. "Health", unit = side.unit, kind = "health", frame = side.frame,
         max = which == "player" and 271 or 210, live = live, threat = "safe" })
@@ -849,6 +866,7 @@ function Preview.Create(parent, sides, combo)
             step = step + 1
             Play(step)
         end
+        PlayCast(player.power, scene, t, elapsed, player.token)
     end)
     -- Play another scene (Preview.SCENES) from its start.
     function holder.SetScene(_, name)
@@ -1487,6 +1505,7 @@ function Preview.CreatePRD(parent)
         local row = RowAt(SCENES[holder.scene], t)
         SetFraction(health, row[2])
         SetFraction(power, row[3])
+        PlayCast(power, SCENES[holder.scene], t, elapsed, token)
     end)
     function holder.SetScene(_, name)
         if not SCENES[name] then return end

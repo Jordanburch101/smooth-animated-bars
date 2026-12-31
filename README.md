@@ -41,6 +41,7 @@ login lets you pick a look, or skip it.
 - **Shields and Weakened Soul:** a shield on you turns the end of your health into golden glass, and Weakened Soul
   shows as ash on your health's edge until you can be shielded again.
 - **Mana regen build-up:** your mana bar shows the five-second wait after a spell.
+- **Mana cost while casting:** the mana your spell will cost charges up, then bursts as it lands.
 - **Rage Fury:** your rage bar heats up as it fills, and bursts when you spend it.
 - **An editor** with every setting beside live examples of your frames: type `/sab`, or right-click your frame.
 - **Settings per character** if you want them: shared by every character to begin with, or a character's own once
@@ -233,6 +234,22 @@ Spirit for five seconds. Your mana bar shows that wait:
   Meditation and mp5 gear still bring some mana back during the wait.
 - **While you drink,** the drink shows instead. In a druid's Bear or Cat Form, it waits for the mana bar to come back.
 
+## Mana cost while casting
+
+<p align="center"><img src="https://raw.githubusercontent.com/Jordanburch101/smooth-animated-bars/refs/heads/main/branding/gallery/cost.webp" alt="A mage casting Fireball: the mana it will cost turns violet at the end of the blue liquid, brightens as the cast goes on and bursts into sparks as it lands, then a second cast is cancelled and the mana flows back"></p>
+<p align="center"><em>Mage: one Fireball lands and its mana bursts, the next is cancelled and the mana comes back.</em></p>
+
+On by default, under Combat > Mana & Rage in the editor. As you start a spell, the mana it will cost turns violet at
+the end of your mana, on your player frame and the Personal Resource Display:
+
+- **It charges up** as you cast, growing brighter, with lightning.
+- **When the spell lands** it bursts into sparks.
+- **If you cancel or are interrupted,** it fizzles out and your mana comes back.
+- **Make it yours:** pick any theme for it, your own too, or turn off the burst. Play Power in the editor to see it on
+  a mana bar.
+- **Only spells with a cast time** show it, as with the game's own flat segment, which it takes the place of. Other
+  addons' bars keep their own.
+
 ## Rage Fury
 
 <p align="center"><img src="https://raw.githubusercontent.com/Jordanburch101/smooth-animated-bars/refs/heads/main/branding/gallery/fury.webp" alt="A warrior trading blows, the red rage bar climbing and heating to a fiery orange crackling with lightning and spitting sparks, throbbing at full rage, then bursting in sparks with each Heroic Strike and Hamstring as it drops back to 40"></p>
@@ -302,7 +319,7 @@ bar's.
     it, your own too; each starts on its own look, and the marker keeps what it does (bandages' pluses, poisons'
     skulls, a bleed's heartbeat). Weakened Soul is under them.
   - **Threat:** Threat Colours on Nameplates and on Your Target, whose view they take, and their three colours.
-  - **Mana & Rage:** Mana Regen Build-Up and Rage Fury.
+  - **Mana & Rage:** Mana Regen Build-Up, Mana Cost While Casting and Rage Fury.
 - **Other Addons tab:** Other Addons' Bars (on to start with), and Your Colours on Their Bars (off to start with),
   which puts your colours on their bars instead of theirs, Game Colour meaning the game's own.
 - **Defaults** resets what's shown (on the Combat tab, only the part shown). **Run Setup** runs the setup again, and **What's New** shows recent changes.

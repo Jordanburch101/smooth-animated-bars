@@ -26,6 +26,7 @@ Your frames stay the game's own; only the fill changes, unless you make their ba
 *   **Your heals, food and drink:** what is still to come shows ahead of your health and mana.
 *   **Shields and Weakened Soul:** a shield on you turns the end of your health into golden glass, and Weakened Soul shows as ash on your health's edge until you can be shielded again.
 *   **Mana regen build-up:** your mana bar shows the five-second wait after a spell.
+*   **Mana cost while casting:** the mana your spell will cost charges up, then bursts as it lands.
 *   **Rage Fury:** your rage bar heats up as it fills, and bursts when you spend it.
 *   **An editor** with every setting beside live examples of your frames: type `/sab`, or right-click your frame.
 
@@ -191,6 +192,20 @@ On by default, under Mana Build-Up in the editor. After a spell that costs mana,
 *   **It's timed from your casts,** as WoW Forever hides your mana from addons. The burst still plays at full mana, and Meditation and mp5 gear still bring some mana back during the wait.
 *   **While you drink,** the drink shows instead. In a druid's Bear or Cat Form, it waits for the mana bar to come back.
 
+## Mana cost while casting
+
+![A mage casting Fireball: the mana it will cost turns violet at the end of the blue liquid, brightens as the cast goes on and bursts into sparks as it lands, then a second cast is cancelled and the mana flows back](https://raw.githubusercontent.com/Jordanburch101/smooth-animated-bars/refs/heads/main/branding/gallery/cost.webp)
+
+_Mage: one Fireball lands and its mana bursts, the next is cancelled and the mana comes back._
+
+On by default, under Combat > Mana & Rage in the editor. As you start a spell, the mana it will cost turns violet at the end of your mana, on your player frame and the Personal Resource Display:
+
+*   **It charges up** as you cast, growing brighter, with lightning.
+*   **When the spell lands** it bursts into sparks.
+*   **If you cancel or are interrupted,** it fizzles out and your mana comes back.
+*   **Make it yours:** pick any theme for it, your own too, or turn off the burst.
+*   **Only spells with a cast time** show it, as with the game's own flat segment, which it takes the place of. Other addons' bars keep their own.
+
 ## Rage Fury
 
 ![A warrior trading blows, the red rage bar climbing and heating to a fiery orange crackling with lightning and spitting sparks, throbbing at full rage, then bursting in sparks with each Heroic Strike and Hamstring as it drops back to 40](https://raw.githubusercontent.com/Jordanburch101/smooth-animated-bars/refs/heads/main/branding/gallery/fury.webp)
@@ -247,7 +262,7 @@ _The editor: every frame on one screen. Click one to change it._
 *   **Class Color** shows each unit's class. On a mob, Class Color on Mobs picks what shows instead: Reaction (red, yellow or green), Game Colour, Mob's Class or Your Class.
 *   **Nameplates:** enemy and friendly nameplates, each with its own colour, and Your DoTs on Nameplates with their Kill Icon.
 *   **Effects tab:** Liquid Waves, Magic Swirl, Bubbles, Sparkles, Theme Particles and Lightning, for every bar. A bar can have its own on its Effects tab.
-*   **Combat tab:** DoT Marker and its Kill Icon, Heal Marker (play Healing to see it), Mana Regen Build-Up and Rage Fury.
+*   **Combat tab:** DoT Marker and its Kill Icon, Heal Marker (play Healing to see it), Mana Regen Build-Up, Mana Cost While Casting and Rage Fury.
 *   **Other Addons tab:** Other Addons' Bars (on to start with), and Your Colours on Their Bars (off to start with), which puts your colours on their bars instead of theirs, Game Colour meaning the game's own.
 *   **Defaults** resets what's shown. **Run Setup** runs the setup again, and **What's New** shows recent changes.
 

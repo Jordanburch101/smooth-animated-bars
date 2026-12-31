@@ -843,7 +843,9 @@ end
 -- raid = a raid-style frame's (above), layers = its layer map where not those and shape = the bar's own mask, if any (a
 -- layered bar's, Bars.layers), prediction = the game's prediction of the player's heals, where not on the bar,
 -- tight = cut at the bar's own edges, no room for motes above and below (the editor's example raid, whose frames
--- touch, as its own liquid is) }.
+-- touch, as its own liquid is), edge = the fill to hang the liquids on, in place of a hidden bar of the marker's own,
+-- count = how many liquids of its own it has, where not LIQUIDS, sparks = its motes in a frame of their own, cut by
+-- neither the pool nor the bar's end (what the mana a cast will cost bursts into, ManaCost.lua) }.
 local function New(spec)
     local bar = spec.bar
     local w, h = ns.Bars.Size(bar, 1, 1)
@@ -851,16 +853,19 @@ local function New(spec)
                 fresh = true, liquids = {} }
 
     -- Where the game's fill ends, with the client's smoothing.
-    m.proxy = HiddenBar(bar)
-    m.proxy:SetAllPoints(bar)
-    local edge = m.proxy:GetStatusBarTexture()
+    local edge = spec.edge
+    if not edge then
+        m.proxy = HiddenBar(bar)
+        m.proxy:SetAllPoints(bar)
+        edge = m.proxy:GetStatusBarTexture()
+    end
 
     -- The bar's length, with room for the motes above and below: healing past the bar's end is cut off.
     m.clip = CreateFrame("Frame", nil, bar)
     AtParentLevel(m.clip, bar)
     local spill = spec.tight and 0 or SPILL
     m.clip:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, spill)
-    m.clip:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 0, -spill)
+    m.clip:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", spec.sparks and SPILL or 0, -spill) -- the sparks may pass its end
     m.clip:SetClipsChildren(not spec.raid)
     m.clip:Hide()
     if spec.raid then
@@ -918,7 +923,7 @@ local function New(spec)
 
     -- The player's own heals: each liquid's run counts from the health's edge (a running total), and it starts from
     -- the health's edge or the end of the liquid before.
-    for i = 1, spec.raid and 1 or LIQUIDS do
+    for i = 1, spec.raid and 1 or spec.count or LIQUIDS do
         m.liquids[i] = Make(edge, i == 1 and edge or m.liquids[i - 1].fill, spec.raid and (spec.layers or RAID_LAYERS) or nil)
     end
     -- Other players' heals, after the player's own: a run of their own from where the player's end.
@@ -976,6 +981,17 @@ local function New(spec)
         end
         MakeHots()
     end
+
+    -- Sparks fly free of the pool, whose straight cut at the edge it starts from showed in them (seen in the mocks): their
+    -- textures go in a frame of their own, over the pool and the seam, still placed from the liquid's mover.
+    if spec.sparks then
+        m.sparks = CreateFrame("Frame", nil, m.clip)
+        AtParentLevel(m.sparks, m.clip)
+        m.sparks:SetAllPoints(m.clip)
+        for _, d in ipairs(m.liquids) do
+            for _, mote in ipairs(d.liquid.motes) do mote.tex:SetParent(m.sparks) end
+        end
+    end
     return m
 end
 
@@ -1012,7 +1028,7 @@ local function Layer(m)
         d.pool:ClearAllPoints()
         d.pool:SetPoint("TOPLEFT", d.from, "TOPRIGHT", under and -OVERLAP or 0, SPILL)
         if under or d.others or i == #m.all then -- others' (and the heals over time after) as the last always was
-            d.pool:SetPoint("BOTTOMRIGHT", m.clip, "BOTTOMRIGHT")
+            d.pool:SetPoint("BOTTOMRIGHT", m.clip, "BOTTOMRIGHT", m.spec.sparks and -SPILL or 0, 0)
         else
             d.pool:SetPoint("BOTTOMRIGHT", d.fill, "BOTTOMRIGHT", 0, -SPILL)
         end
@@ -1505,7 +1521,7 @@ end
 -- another addon's bar, its mask and a function for its liquid's levels above the bar. opts: { raid = true, layers and
 -- prediction = the game's prediction of the player's heals on its button, for a raid-style frame's bar; tight = true;
 -- others = a function giving the unit whose others' heals to show, with othersPrediction = the game's bar for them
--- where not on the bar }.
+-- where not on the bar; cost = the edge of the bar's own liquid, for the mana a cast will cost (ManaCost.lua) }.
 local function BuildOn(bar, name, read, visible, label, external, opts)
     if type(bar) ~= "table" or not bar.GetStatusBarTexture then return nil end
     local flatMask = ns.Bars.PlateMask(bar)
@@ -1516,6 +1532,7 @@ local function BuildOn(bar, name, read, visible, label, external, opts)
         spec.mask, spec.raid, spec.prediction, spec.layers = nil, true, opts.prediction, opts.layers
     end
     if opts and opts.tight then spec.tight = true end
+    if opts and opts.cost then spec.edge, spec.count, spec.sparks = opts.cost, 1, true end
     if opts and opts.others then spec.others, spec.unit, spec.othersPrediction = true, opts.others, opts.othersPrediction end
     -- A raised marker shows only over the bar's own liquid: without it, the game's fill is at the bar's level, under
     -- the bar's dark background.
@@ -1526,6 +1543,11 @@ local function BuildOn(bar, name, read, visible, label, external, opts)
     Raise(m)
     return m
 end
+
+-- For the mana a cast will cost (ManaCost.lua), laid out as these markers are and driven by itself: one liquid ahead of
+-- a mana bar's.
+HealMarker.Kit = { Build = BuildOn, Raise = Raise, Layer = Layer, DrawSeams = DrawSeams, AlphaTo = AlphaTo,
+                   ManaShown = ManaShown, ROOM = ROOM }
 
 local function Player() return "player" end
 
@@ -1755,7 +1777,7 @@ end
 
 -- Whether a cast event's GUID is the cast's own (a GUID that cannot be read, or none kept, counts as its own).
 function HealMarker.SameCast(kept, guid)
-    if kept == nil or guid == nil or Secret(kept) or Secret(guid) then return true end
+    if Secret(kept) or Secret(guid) or kept == nil or guid == nil then return true end -- a secret is never compared
     return kept == guid
 end
 

@@ -2,7 +2,7 @@
 
 Usage: python gallery.py <addon dir> [out dir] [scenario ...]
 Default out dir: branding/gallery. Writes each scenario as an animated WebP (hero is the warrior, then
-mage, rogue, then warlock and rend, whose targets carry the DoT marker, priest, with the heal marker, druid, with both, eating, a meal up to its buff, mana, the build-up to mana regenerating, and fury, a warrior's rage building to full and spent), frames.png (a still of the warrior), themes.png (the player frame in a few themes) plates.webp (four nameplates, from the plate art capture_art.py --plates cut out) and prd.webp (a warrior's Personal Resource Display through a fight and a bandage, on the same plate art) and party.webp (four party members through a fight, from the party art capture_art.py --party cut out) and raid.webp (ten raid members through a pull, from the raid art capture_art.py --raid cut out) and cast.webp (the player's cast bar through a cast, a channel and an interrupt, on the cast bar art capture_art.py --cast cut out, with cast_compare.png beside the game's own fills) and tall.webp (a mage's player frame with its bars made taller and shorter, settling in the middle, the art cut as the addon cuts it for its taller frames).
+mage, rogue, then warlock and rend, whose targets carry the DoT marker, priest, with the heal marker, druid, with both, eating, a meal up to its buff, mana, the build-up to mana regenerating, cost, the mana a cast will cost charging up, and fury, a warrior's rage building to full and spent), frames.png (a still of the warrior), themes.png (the player frame in a few themes) plates.webp (four nameplates, from the plate art capture_art.py --plates cut out) and prd.webp (a warrior's Personal Resource Display through a fight and a bandage, on the same plate art) and party.webp (four party members through a fight, from the party art capture_art.py --party cut out) and raid.webp (ten raid members through a pull, from the raid art capture_art.py --raid cut out) and cast.webp (the player's cast bar through a cast, a channel and an interrupt, on the cast bar art capture_art.py --cast cut out, with cast_compare.png beside the game's own fills) and tall.webp (a mage's player frame with its bars made taller and shorter, settling in the middle, the art cut as the addon cuts it for its taller frames).
 A full run takes about a quarter of an hour.
 
 The frame art comes from branding/art, which tools/capture_art.py cuts out of the screenshots /sab
@@ -182,6 +182,14 @@ SCENARIOS = {
         maxes=(232, 420, 198, 320), loop=17.5, regen=0.10 * 3 / 5.5, power_start=0.72, rule_wait=5.0,
         spends=[(1.0, 0.10), (9.0, 0.10), (11.0, 0.10)],
         script=[(0.0, 1.0, 0.72, 1.0, 1.0)]),
+    # The mana a cast will cost, on the player frame alone: the game takes it off as each cast starts. The first Fireball
+    # lands, its cost bursting; the second is cut short and the mana comes back; then the wait after the first is over and
+    # mana regenerates. casts: (start, seconds shown, whether it lands), each of a 2.2 second spell.
+    "cost": dict(
+        player="Mailbox Hootsman", level="12", power="MANA", target="", target_level="", solo=True, portrait="mage",
+        maxes=(232, 420, 198, 320), loop=9.4, casts=[(0.6, 2.2, True), (4.4, 1.3, False)],
+        script=[(0.0, 1.0, 0.92, 1.0, 1.0), (0.6, 1.0, 0.76, 1.0, 1.0), (4.4, 1.0, 0.60, 1.0, 1.0),
+                (5.7, 1.0, 0.76, 1.0, 1.0), (7.8, 1.0, 0.92, 1.0, 1.0)]),
 }
 
 
@@ -216,6 +224,34 @@ def rule_setup():
         __fire('UNIT_SPELLCAST_SUCCEEDED', 'player', guid, 133)
     end
 """
+
+
+def casts_setup(sc):
+    """Lua and events for a scenario showing the mana a cast will cost: each cast as the game sends it, with its flat
+    segment shown and hidden, which the addon's liquid goes by (ManaCost.lua)."""
+    script = sc["script"]
+    cost = round((script[0][2] - script[1][2]) * sc["maxes"][1])
+    lua = f"""
+    __spells[133] = {{ 'Fireball', 'Hurls a fiery ball.' }}
+    __spellCosts[133] = {{ {{ type = 0, name = 'MANA', cost = {cost} }} }}
+    function __castStart(guid)
+        local now = GetTime() * 1000
+        __casting.player = {{ kind = 'cast', name = 'Fireball', trade = false, guid = guid, from = now, to = now + 2200 }}
+        PlayerFrame.manabar.ManaCostPredictionBar:Show()
+        __fire('UNIT_SPELLCAST_START', 'player', guid, 133)
+    end
+    function __castEnd(guid, landed)
+        __casting.player = nil
+        PlayerFrame.manabar.ManaCostPredictionBar:Hide()
+        __fire('UNIT_SPELLCAST_STOP', 'player', guid, 133)
+        if landed then __fire('UNIT_SPELLCAST_SUCCEEDED', 'player', guid, 133) end
+    end
+"""
+    events = []
+    for i, (at, seconds, landed) in enumerate(sc["casts"]):
+        events += [(at, f"__castStart('Cast-{i}')"),
+                   (at + seconds, f"__castEnd('Cast-{i}', {'true' if landed else 'false'})")]
+    return lua, events
 
 
 def heals_setup(cls, spells):
@@ -351,6 +387,14 @@ def start(settings, power="RAGE", dots="", events=()):
                 end
             end
         end
+        -- The mana cost's liquid, its seam and its sparks, likewise.
+        local cost = (__ns.ManaCost.State())[PlayerFrame.manabar]
+        if cost then
+            __costMover, __costSeam, __costSparks = cost.liquids[1].mover, cost.liquids[1].seam.mover, cost.sparks
+            for _, f in ipairs({ __costMover, __costSeam, __costSparks }) do
+                f.w, f.h = PlayerFrame.manabar.w, PlayerFrame.manabar.h
+            end
+        end
         -- The bar masks have no art in the mock; the captured ones are applied here instead. Regions made later (the
         -- rage fury, built on the bar's first update) lose theirs as they come.
         local unmasked = 0
@@ -410,6 +454,17 @@ def heal_state(session):
     return out
 
 
+def cost_state(session, maximum, was, dt):
+    """What the mana cost's liquid is showing: how far past the mana it reaches (a fraction of the bar, eased here as the
+    client eases it) and its alpha, 0 once only its sparks fly. None when hidden. was: the last frame's."""
+    m = session.lua.eval("(__ns.ManaCost.State())[PlayerFrame.manabar]")
+    if m is None or not m.clip.shown:
+        return None
+    run = was["run"] if was else 0.0
+    run += (m.liquids[1].run.value / maximum - run) * (1 - math.exp(-8 * dt))
+    return dict(run=run, alpha=m.liquids[1].pool.alpha if m.liquids[1].pool.shown else 0.0)
+
+
 def marker_state(session):
     """What the target's DoT marker is showing, from the addon: each DoT liquid's running total as it glides
     (None for one not showing), the damage, and the kill icon (shown, alpha). None when hidden."""
@@ -460,9 +515,9 @@ def text(draw, x, y, s, size, color, outline):
         draw.text((x, y), s, font=f, fill=color, anchor="mm")
 
 
-def draw_frame(session, img, art, fx, fy, which, fills, values, sc, portrait, marker=None, heals=None):
-    """A whole frame onto img (RGB): art, liquid, the DoT marker (its state from marker_state) and the heal
-    marker (heal_state), then the level circle and text above them."""
+def draw_frame(session, img, art, fx, fy, which, fills, values, sc, portrait, marker=None, heals=None, cost=None):
+    """A whole frame onto img (RGB): art, liquid, the DoT marker (its state from marker_state), the heal
+    marker (heal_state) and the mana cost (cost_state), then the level circle and text above them."""
     canvas = img.convert("RGBA")
     pieces = [portrait if which == "player" else "target-portrait", f"{which}-art"]
     if which == "target":
@@ -505,7 +560,19 @@ def draw_frame(session, img, art, fx, fy, which, fills, values, sc, portrait, ma
                     continue
                 draw_bar(session, img, art, fx, fy, which, kind, frac + runs[i] / maximum,
                          frame=f"{prefix}{i + 1}", cut=starts[i] * w - OVERLAP, cut_right=w)
+        costs = which == "player" and kind == "power" and cost
+        if costs and cost["alpha"] > 0:
+            w = BARS[(which, kind)][2]
+            over = img.copy()
+            draw_bar(session, over, art, fx, fy, which, kind, frac + cost["run"], frame="__costMover",
+                     cut=frac * w - OVERLAP, cut_right=w)
+            img.paste(Image.blend(img, over, cost["alpha"]))
         draw_bar(session, img, art, fx, fy, which, kind, frac)
+        if costs:
+            if cost["alpha"] > 0:
+                draw_bar(session, img, art, fx, fy, which, kind, frac, frame="__costSeam",
+                         cut_right=BARS[(which, kind)][2])
+            draw_bar(session, img, art, fx, fy, which, kind, frac + cost["run"], frame="__costSparks")
         if which == "player" and heals and heals.get(kind):
             # The seams, above everything: each on the edge its liquid starts from.
             for i in reversed(range(len(starts))):
@@ -565,7 +632,11 @@ def scenario(art, key):
     if "rule_wait" in sc:
         dots += rule_setup()
         events = [(when, f"__spend('Cast-{i}')") for i, (when, _) in enumerate(sc["spends"])]
+    if "casts" in sc:
+        lua, events = casts_setup(sc)
+        dots += lua
     session = start({}, sc["power"], dots, events)
+    cost = None
     portrait = portrait_for(art, sc.get("portrait", key))
     pad, gap = round(24 * K), round(30 * K)
     solo = sc.get("solo")  # the player frame alone
@@ -606,9 +677,10 @@ def scenario(art, key):
         values = {k: round(goal[k] * maxes[k]) for k in ORDER}
         marker = marker_state(session) if "spells" in sc else None
         heals = heal_state(session) if "heals" in sc else None
+        cost = cost_state(session, sc["maxes"][1], cost, dt) if "casts" in sc else None
         img = back.copy()
         for which, (fx, fy) in spots.items():
-            draw_frame(session, img, art, fx, fy, which, fills, values, sc, portrait, marker, heals)
+            draw_frame(session, img, art, fx, fy, which, fills, values, sc, portrait, marker, heals, cost)
         frames.append(img)
         if key == "hero" and still is None and t >= 3.3:
             still = img
