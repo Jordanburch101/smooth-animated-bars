@@ -30,8 +30,19 @@ and raid bars and no fury on them, a bar's errors are reported once (`Bars.Repor
 `PLAYER_ENTERING_WORLD` wait for it (`Core.ready`) so the login order of `Bars.Apply` and `HealMarker.Apply` holds, the
 heal seam takes a secret colour directly, and the table is read-only. A target's health bar gets the DoT marker
 (`Marker.lua`, `BuildExternal`, `RaiseExternal`): seen missing in game (a Rend on Frames Forever's target), and working
-after. Measured against `UnitHealthMax("target")`, at the liquid's level, no kill icon, hidden on a bar filling from the
-right; `Bars.Front` puts a mirrored bar's front back on its fill's left edge. Frames Forever hides the game's player and
+after. Measured against `UnitHealthMax("target")`, at the liquid's level. On a bar filling from the
+right (FlareUI's Mirror Bars; hidden there until PR #16) it mirrors with it (`Marker.lua`, `SetMirror`), `Bars.Front`
+putting the health's front on the end's right edge.
+
+The kill icon goes on the frame's portrait (`ExternalPortrait`): FlareUI's by its own `FlareUI_UnitFramesAPI` (its
+`API.md`; the icon must stay under 21 levels above the portrait, where its level disc and crest go), another's by the
+usual field names on the bar's parents (EllesmereUI's `Portrait`). With no portrait shown (FlareUI's Portrait set to
+None) the only place left is the middle of the health bar, over the target's name, so it stays away unless the player
+picked a place for it (`Marker.HasIconPlace`). Our own taller target frame, handed over as another addon's is, had no
+kill icon until then either. Seen in Road to Sixty's test bed with the real FlareUI 7.4.11 and EllesmereUI, and by PR
+#16's author in game with FlareUI. Another addon's nameplates still get none.
+
+Frames Forever hides the game's player and
 pet frames with `SetAlpha(0)` (target, focus and party it reparents to a hidden frame), and "immersion" addons fade idle
 frames out the same way. `IsVisible` does not see alpha, so in Halfdays' `/sab perf` the hidden player frame's liquids
 still ran (0.12 ms a frame each). So a bar is `shown`, `hidden` (`IsVisible` false) or `faded` (effective alpha under

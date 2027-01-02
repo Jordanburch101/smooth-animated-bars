@@ -4,6 +4,14 @@ Player-facing notes for each release. Write for players: what they can now
 do or see, and what was broken and now works. Leave out internal changes.
 Sections are `### New` and `### Fixed`; skip one that would be empty.
 
+## 1.20.1
+
+### Fixed
+- Your DoTs now show on another addon's target frame when its bars are
+  mirrored, as with FlareUI's Mirror Bars.
+- The kill icon now shows on the portrait of another addon's target frame, and
+  on your target's frame when its bars are taller.
+
 ## 1.20.0
 
 ### New

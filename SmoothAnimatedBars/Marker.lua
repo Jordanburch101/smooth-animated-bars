@@ -265,7 +265,7 @@ local function EmitSkulls(m, d, count, steady)
         -- A burst's skulls start a moment apart (a negative age is a wait), so they come up one after another.
         s.age = steady and 0 or -Rand(0, SKULL_STAGGER)
         s.life, s.size = Rand(SKULL_LIFE[1], SKULL_LIFE[2]), Rand(SKULL_SIZE[1], SKULL_SIZE[2])
-        s.x, s.y = Rand(2, 18), Rand(-4, 6)
+        s.x, s.y = (m.mirror and -1 or 1) * Rand(2, 18), Rand(-4, 6)
         s.vx, s.rise = Rand(-12, 12), Rand(14, 40)
         s.facing, s.swing, s.phase = Rand(-0.3, 0.3), Rand(0.3, 0.6), Rand(0, 2 * math.pi)
         local f = s.frame
@@ -274,7 +274,7 @@ local function EmitSkulls(m, d, count, steady)
         f[skullFade](f, 0)
         f:SetSize(s.size * 0.6, s.size * 0.6)
         f:ClearAllPoints()
-        f:SetPoint("CENTER", s.anchor, "LEFT", s.x, s.y)
+        f:SetPoint("CENTER", s.anchor, m.mirror and "RIGHT" or "LEFT", s.x, s.y)
         pcall(f.SetModel, f, SKULL_MODEL) -- again: a model frame may let its model go while hidden
         f:Show()
     end
@@ -311,7 +311,7 @@ local function UpdateSkulls(dt)
                 local size = s.size * scale
                 f:SetSize(size, size)
                 f:ClearAllPoints()
-                f:SetPoint("CENTER", s.anchor, "LEFT", s.x + s.vx * s.age, s.y + rise)
+                f:SetPoint("CENTER", s.anchor, s.m.mirror and "RIGHT" or "LEFT", s.x + s.vx * s.age, s.y + rise)
                 f:SetFacing(s.facing + s.swing * math.sin(s.phase + s.age * 2.5))
                 f[skullFade](f, alpha)
             end
@@ -580,24 +580,114 @@ local function Layer(m)
     for i, d in ipairs(m.liquids) do
         d.liquid:SetSublevelOffset(under and not m.spec.layered and UNDER[i] or 0)
         d.pool:ClearAllPoints()
-        d.pool:SetPoint("TOPLEFT", d.fill, "TOPLEFT", under and -OVERLAP or 0, SPILL)
-        if i == 1 then
-            d.pool:SetPoint("BOTTOMRIGHT", m.clip, "BOTTOMRIGHT")
+        if m.mirror then
+            if i == 1 then
+                d.pool:SetPoint("TOPLEFT", m.clip, "TOPLEFT")
+            else
+                d.pool:SetPoint("TOPLEFT", d.front, "TOPRIGHT", under and -ROOM or 0, SPILL)
+            end
+            d.pool:SetPoint("BOTTOMRIGHT", d.fill, "BOTTOMRIGHT", under and OVERLAP or 0, -SPILL)
         else
-            d.pool:SetPoint("BOTTOMRIGHT", d.front, "BOTTOMLEFT", under and ROOM or 0, -SPILL)
+            d.pool:SetPoint("TOPLEFT", d.fill, "TOPLEFT", under and -OVERLAP or 0, SPILL)
+            if i == 1 then
+                d.pool:SetPoint("BOTTOMRIGHT", m.clip, "BOTTOMRIGHT")
+            else
+                d.pool:SetPoint("BOTTOMRIGHT", d.front, "BOTTOMLEFT", under and ROOM or 0, -SPILL)
+            end
         end
     end
 end
 
+local Feed -- below
+
+-- A bar filling from the right (another addon's SetReverseFill): our hidden bar fills from the right too, the DoTs
+-- run forward (left to right) from its fill's left edge, and each DoT liquid is drawn mirrored.
+local function SetMirror(m, on)
+    on = on and true or false
+    if on == (m.mirror or false) then return end
+    m.mirror = on
+    if m.proxy.SetReverseFill then m.proxy:SetReverseFill(on) end
+    local bar, edge = m.bar, m.proxy:GetStatusBarTexture()
+    local spill = (m.spec.plate or m.spec.layered) and 0 or SPILL
+    m.clip:ClearAllPoints()
+    if on then
+        m.clip:SetPoint("TOPLEFT", bar, "TOPLEFT", -spill, spill)
+        m.clip:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 0, -spill)
+    else
+        m.clip:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, spill)
+        m.clip:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", spill, -spill)
+    end
+    for i, d in ipairs(m.liquids) do
+        if d.run.SetReverseFill then d.run:SetReverseFill(not on) end
+        d.run:ClearAllPoints()
+        if on then
+            d.run:SetPoint("TOPLEFT", edge, "TOPLEFT")
+            d.run:SetPoint("BOTTOMLEFT", edge, "BOTTOMLEFT")
+        else
+            d.run:SetPoint("TOPRIGHT", edge, "TOPRIGHT")
+            d.run:SetPoint("BOTTOMRIGHT", edge, "BOTTOMRIGHT")
+        end
+        d.run:SetWidth(m.width)
+        if d.clamp.SetReverseFill then d.clamp:SetReverseFill(not on) end
+        d.clamp:ClearAllPoints()
+        if on then
+            d.clamp:SetPoint("TOPLEFT", edge, "TOPLEFT")
+            d.clamp:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT")
+        else
+            d.clamp:SetPoint("TOPLEFT", bar, "TOPLEFT")
+            d.clamp:SetPoint("BOTTOMRIGHT", edge, "BOTTOMRIGHT")
+        end
+        d.mover:ClearAllPoints()
+        if on then
+            d.mover:SetPoint("TOPLEFT", d.front, i == 1 and "TOPLEFT" or "TOPRIGHT")
+            d.mover:SetPoint("BOTTOMLEFT", d.front, i == 1 and "BOTTOMLEFT" or "BOTTOMRIGHT")
+        else
+            d.mover:SetPoint("TOPRIGHT", d.front, i == 1 and "TOPRIGHT" or "TOPLEFT")
+            d.mover:SetPoint("BOTTOMRIGHT", d.front, i == 1 and "BOTTOMRIGHT" or "BOTTOMLEFT")
+        end
+        d.mover:SetWidth(m.width)
+        d.liquid:SetMirror(on)
+        if d.pool:IsShown() then d.liquid:Snap(m.width) end
+    end
+    m.under = nil -- Layer lays the pools out for the new side
+    if m.clip:IsShown() then
+        Feed(m, false)
+        Layer(m)
+    end
+end
+
+-- Whether the kill icon is to sit on the portrait: its default place, and what an unknown one falls back to.
+function Marker.OnPortrait()
+    local anchor = ns.Core.Get("dotKillIconAnchor")
+    return anchor == "PORTRAIT" or not ns.Core.KILL_ANCHOR[anchor]
+end
+
+-- Whether a marker has somewhere to show its kill icon. Another addon's target frame may show no portrait (FlareUI's
+-- Portrait set to None): the middle of its health bar, the only other place, is where the target's name is, so there
+-- the icon shows only where the player has picked a place for it.
+function Marker.HasIconPlace(m)
+    local spec = m.spec
+    return not spec.external or spec.portrait ~= nil or not Marker.OnPortrait()
+end
+
 -- Just above the frame the icon belongs to. Some of the game's frames report a secret level on Forever.
 local function RaiseIcon(m)
-    if m.spec.external then return end -- no kill icon there
-    local ok, level = pcall(m.spec.iconHost.GetFrameLevel, m.spec.iconHost)
-    if ok and type(level) == "number" and not Secret(level) and level ~= m.iconLevel then
-        m.iconLevel = level
-        local up = m.spec.plate and PLATE_ICON_UP or ICON_UP
-        m.window:SetFrameLevel(level + up)
-        m.killBar:SetFrameLevel(level + up + 1)
+    if m.spec.external and m.spec.plate then return end -- no kill icon there
+    local anchor = m.spec.portrait
+    local portraitAnchor = not m.spec.plate and anchor and type(anchor.GetFrameLevel) == "function"
+        and Marker.OnPortrait()
+    local ref = portraitAnchor and anchor or m.spec.iconHost
+    local ok, level = pcall(ref.GetFrameLevel, ref)
+    if ok and type(level) == "number" and not Secret(level) then
+        local base = level + (ref == m.spec.bar and m.spec.up and m.spec.up() or 0)
+        -- Under +21 above an external portrait so unit frame addons (e.g. FlareUI) keep their level/PvP badges on top.
+        local up = m.spec.plate and PLATE_ICON_UP or (m.spec.external and portraitAnchor and 15 or ICON_UP)
+        if base + up ~= m.iconTop then
+            m.iconTop = base + up
+            m.iconLevel = base
+            m.window:SetFrameLevel(base + up)
+            m.killBar:SetFrameLevel(base + up + 1)
+        end
     end
 end
 
@@ -619,7 +709,7 @@ local function Hide(m)
     m.fresh = true -- grows in again next time
 end
 
-local function Feed(m, smooth)
+Feed = function(m, smooth)
     local bar, proxy = m.bar, m.proxy
     proxy:SetMinMaxValues(bar:GetMinMaxValues())
     if smooth and INTERPOLATION then
@@ -649,6 +739,20 @@ local function Groups(list)
     return groups
 end
 
+local ExternalPortrait -- below
+
+-- Another addon's target frame's icon to the frame and portrait there now: they come and go with that addon's settings.
+-- Its window goes with them, or it would hide and fade with the bar it was made on.
+local function Rehost(m)
+    local spec = m.spec
+    local host, portrait = ExternalPortrait(m.bar)
+    if host == spec.iconHost and portrait == spec.portrait then return end
+    if host ~= spec.iconHost then pcall(m.window.SetParent, m.window, host) end
+    spec.iconHost, spec.portrait = host, portrait
+    m.iconTop = nil -- raised again (RaiseIcon)
+    PlaceIcon(m)
+end
+
 -- Reads the DoTs and sets the bars' ranges and goals. False when there is nothing to show.
 local function Refresh(m)
     local spec = m.spec
@@ -657,6 +761,10 @@ local function Refresh(m)
     if not spec.visible() then return false end
     local max, health, total, list = spec.source()
     if not list or #list == 0 or total <= 0 then return false end
+    if spec.external then
+        SetMirror(m, select(5, ns.Bars.External(m.bar)))
+        if not spec.plate then Rehost(m) end
+    end
     m.quiet = nil -- shows from here on (Hide)
     -- Dots.lua says "applied" only for the target; on a nameplate a DoT landing shows as more damage to come.
     if spec.plate and not m.fresh and not calm and total > m.value + 0.5 then landed = true end
@@ -723,7 +831,7 @@ local function Refresh(m)
     end
     m.value = total
     -- An example showing its stand-in (Marker.Reveal) leaves its own icon out meanwhile.
-    m.window:SetShown(m.hasIcon and ns.Core.Get(m.iconKey) and not m.showing and true or false)
+    m.window:SetShown(m.hasIcon and ns.Core.Get(m.iconKey) and not m.showing and Marker.HasIconPlace(m) and true or false)
     RaiseIcon(m)
     return true
 end
@@ -874,7 +982,7 @@ end
 
 -- Another addon's nameplate (handed over with its token, SmoothAnimatedBars.AddBar; FlareUI's) gets the same marker,
 -- as its target bar does: at the liquid's level, the liquid a level above it (Bars.SetOver, External.Raise), its mask,
--- and no kill icon (what the addon puts beside its plate is its own). Hidden while it fills from the right.
+-- and no kill icon (what the addon puts beside its plate is its own). It mirrors with a bar filling from the right.
 local function NewPlateMarker(bar)
     local external = ns.Bars.External(bar) ~= nil
     local spec = { bar = bar, iconHost = bar, plate = true, external = external or nil }
@@ -888,8 +996,8 @@ local function NewPlateMarker(bar)
     end
     spec.visible = function()
         if external then
-            local unit, _, _, _, mirror = ns.Bars.External(bar)
-            if unit ~= spec.token or mirror or not ns.Bars.IsLive(bar) then return false end
+            local unit = ns.Bars.External(bar)
+            if unit ~= spec.token or not ns.Bars.IsLive(bar) then return false end
         end
         return PlateThere(spec)
     end
@@ -946,10 +1054,11 @@ local function SyncPlates(dt)
 end
 
 -- Other addons' target health bars (SmoothAnimatedBars.AddBar): a marker each, as the target frame's, with the DoTs on
--- the target. The bar may show a percentage (Frames Forever's do), so the range is the target's real health. No kill
--- icon: where the addon puts its portrait is its own. At the level the addon asked for its liquid, which then goes a
--- level above it (Bars.lua, External.Raise, Bars.SetOver), as on the target frame. Hidden while the bar shows another
--- unit or fills from the right.
+-- the target. The bar may show a percentage (Frames Forever's do), so the range is the target's real health. The kill
+-- icon (dotKillIcon) goes on the frame's portrait (ExternalPortrait), or at the point picked for it; with neither it does
+-- not show (Marker.HasIconPlace).
+-- At the level the addon asked for its liquid, which then goes a level above it (Bars.lua, External.Raise,
+-- Bars.SetOver), as on the target frame. Hidden while the bar shows another unit.
 RaiseExternal = function(m)
     local up = m.spec.up()
     local ok, level = pcall(m.bar.GetFrameLevel, m.bar)
@@ -964,22 +1073,88 @@ RaiseExternal = function(m)
     end
 end
 
+-- Finds the unit frame and portrait region for an external target health bar:
+-- 1) FlareUI's public FlareUI_UnitFramesAPI when the bar belongs to FlareUI's target frame;
+-- 2) Otherwise walks up the bar's parent chain looking for common portrait fields (Portrait, portrait, ...).
+local PORTRAIT_KEYS = { "Portrait", "portrait", "PortraitFrame", "portraitFrame", "PortraitModel", "portraitModel" }
+local flareHooked
+
+local function IsRegion(r)
+    return type(r) == "table" and type(r.GetObjectType) == "function"
+end
+
+local function ShownRegion(r)
+    if not IsRegion(r) then return false end
+    local ok, shown = pcall(r.IsShown, r)
+    return ok and not Secret(shown) and shown and true or false
+end
+
+local function IsAncestor(ancestor, child)
+    local p = child
+    for _ = 1, 6 do
+        if not p then return false end
+        if p == ancestor then return true end
+        local ok, parent = pcall(p.GetParent, p)
+        p = ok and parent or nil
+    end
+    return false
+end
+
+ExternalPortrait = function(bar)
+    local api = _G.FlareUI_UnitFramesAPI
+    if type(api) == "table" and type(api.version) == "number" and api.version >= 1
+        and type(api.GetFrame) == "function" and type(api.GetPortrait) == "function" then
+        local okF, frame = pcall(api.GetFrame, api, "target")
+        if okF and IsRegion(frame) and IsAncestor(frame, bar) then
+            local okP, portrait = pcall(api.GetPortrait, api, "target")
+            return frame, (okP and ShownRegion(portrait)) and portrait or nil
+        end
+    end
+    local p = bar
+    for _ = 1, 4 do
+        local ok, parent = pcall(p.GetParent, p)
+        if not ok or not IsRegion(parent) or parent == UIParent or parent == WorldFrame then break end
+        p = parent
+        for _, key in ipairs(PORTRAIT_KEYS) do
+            local r = p[key]
+            if ShownRegion(r) then
+                local inner = (r.Portrait and ShownRegion(r.Portrait) and r.Portrait)
+                    or (r.portrait and ShownRegion(r.portrait) and r.portrait)
+                return p, inner or r
+            end
+        end
+    end
+    return bar, nil
+end
+
 local function BuildExternal()
+    local api = _G.FlareUI_UnitFramesAPI
+    if not flareHooked and type(api) == "table" and type(api.version) == "number" and api.version >= 1
+        and type(api.RegisterCallback) == "function" then
+        flareHooked = true
+        pcall(api.RegisterCallback, api, "SmoothAnimatedBars", function(unit)
+            if unit ~= "target" then return end
+            for _, m in pairs(externalMarkers) do
+                Rehost(m)
+                RaiseIcon(m)
+            end
+        end)
+    end
     for _, bar in ipairs(ns.Bars.ExternalBars("target", "health")) do
         if not externalMarkers[bar] then
             local _, _, _, mask, _, layered = ns.Bars.External(bar)
-            local spec = { bar = bar, mask = mask, iconHost = bar, external = true, layered = layered }
+            local host, portrait = ExternalPortrait(bar)
+            local spec = { bar = bar, mask = mask, iconHost = host, portrait = portrait, external = true, layered = layered }
             spec.up = function() return (select(3, ns.Bars.External(bar))) or 1 end
             spec.visible = function()
-                local unit, kind, _, _, mirror = ns.Bars.External(bar)
-                return unit == "target" and kind == "health" and not mirror and ns.Bars.IsLive(bar) and TargetThere()
+                local unit, kind = ns.Bars.External(bar)
+                return unit == "target" and kind == "health" and ns.Bars.IsLive(bar) and TargetThere()
             end
             spec.source = function()
                 local total, list = ns.Dots.Target()
                 return UnitHealthMax("target"), UnitHealth("target"), total, list
             end
             local m = New(spec)
-            m.hasIcon = false
             RaiseExternal(m)
             externalMarkers[bar] = m
         end
@@ -1127,7 +1302,11 @@ end
 
 -- After the kill icon's place changed: every marker's icon moves there.
 function Marker.PlaceIcons()
-    Each(PlaceIcon)
+    Each(function(m)
+        PlaceIcon(m)
+        m.iconTop = nil
+        RaiseIcon(m)
+    end)
 end
 
 -- While a kill icon's place is being changed (asked for), the editor's examples show it whole, whatever the scene is

@@ -7758,7 +7758,15 @@ check(ed.eval("__em().clip.shown") and ed.eval("__em().liquids[1].themeKey") == 
 check(ed.eval("issecretvalue(__em().liquids[1].run.max)") and ed.eval("issecretvalue(__em().liquids[1].clamp.max)"),
       "measured against the target's real health, not the bar's percentage")
 check(ed.eval("__em().clip.level") == 7 and not ed.eval("__em().window.shown"),
-      "at the level the addon asked for, with no kill icon (the addon's portrait is its own)")
+      "at the level the addon asked for, with no kill icon: with no portrait it would cover the name on the bar")
+ed.execute("__settings.dotKillIconAnchor:SetValue('LEFT')")
+run(ed, 0.3)
+check(ed.eval("__em().window.shown") and ed.eval("__em().window.level") == 27
+      and ed.eval("__em().window.points.LEFT.rel == __ufT"),
+      "a place picked for the icon: it shows there, raised above the liquid")
+ed.execute("__settings.dotKillIconAnchor:SetValue('PORTRAIT')")
+run(ed, 0.3)
+check(not ed.eval("__em().window.shown"), "back on the portrait there is not: gone again")
 check(ed.eval("(select(2, __ours(__ufT))).level") == 8,
       "and the bar's liquid a level above it, so its front always lies over the DoT liquids")
 check(ed.eval("""(function()
@@ -7768,17 +7776,65 @@ check(ed.eval("""(function()
 end)()"""), "the bar's liquid ends where the health will end, the DoTs past it")
 ed.execute("__ufT:SetReverseFill(true)")
 run(ed, 0.5)
-check(not ed.eval("__em().clip.shown") and ed.eval("""(function()
-    local proxy, _, mover = __ours(__ufT)
+check(ed.eval("__em().clip.shown") and ed.eval("""(function()
+    local m = __em()
+    local _, _, mover = __ours(__ufT)
     local a = mover.points.TOPLEFT
-    return a and a.rel == proxy.fill and mover.points.TOPRIGHT == nil
-end)()"""), "a bar filling from the right: no marker, and the liquid's front back on the fill's left edge")
+    return m.mirror == true and m.proxy:GetReverseFill() == true
+        and m.liquids[1].run:GetReverseFill() == false and m.liquids[1].liquid.mirror == true
+        and a and a.rel == m.endFill and a.relPoint == "TOPRIGHT" and mover.points.TOPRIGHT == nil
+end)()"""), "a bar filling from the right: the DoT marker mirrors with it, and the liquid's front sits on its right edge")
+ed.execute("__spells[348] = { 'Immolate', 'Burns the enemy for 30 Fire damage and then an additional 90 Fire damage over 15 sec.' }"
+           " __cast(348, 'Cast-1b')")
+run(ed, 0.5)
+check(ed.eval("""(function()
+    local m = __em()
+    local a, b = m.liquids[1], m.liquids[2]
+    return a.pool.shown and b.pool.shown and a.mover.points.TOPLEFT.rel == m.proxy.fill
+        and a.mover.points.TOPLEFT.relPoint == "TOPLEFT" and b.mover.points.TOPLEFT.rel == a.fill
+        and b.mover.points.TOPLEFT.relPoint == "TOPRIGHT" and b.pool.points.BOTTOMRIGHT.rel == b.fill
+end)()"""), "two schools there: the second from where the first ends, further right")
 ed.execute("__ufT:SetReverseFill(false)")
 run(ed, 0.5)
-check(ed.eval("__em().clip.shown"), "and back")
+check(ed.eval("__em().clip.shown") and ed.eval("""(function()
+    local m = __em()
+    local _, _, mover = __ours(__ufT)
+    local a = mover.points.TOPRIGHT
+    return not m.mirror and not m.proxy:GetReverseFill()
+        and m.liquids[1].run:GetReverseFill() == true and not m.liquids[1].liquid.mirror
+        and a and a.rel == m.endFill and a.relPoint == "TOPLEFT" and mover.points.TOPLEFT == nil
+end)()"""), "and back")
 ed.execute("__target = { guid = 'Creature-0-1-2-3-300-0002', name = 'Kobold' }; __fire('PLAYER_TARGET_CHANGED')")
 run(ed, 0.5)
 check(not ed.eval("__em().clip.shown"), "a new target without DoTs: hidden")
+# An external target frame with a portrait: the kill icon centres on the portrait, above it.
+ed.execute("""
+    __ufHost = CreateFrame("Frame", nil, UIParent)
+    __ufHost.level = 5
+    __ufHost.Portrait = CreateFrame("Frame", nil, __ufHost)
+    __ufHost.Portrait.level = 10
+    __ufT2 = CreateFrame("StatusBar", nil, __ufHost)
+    __ufT2.w, __ufT2.h, __ufT2.level = 180, 24, 6
+    __ufT2:SetStatusBarTexture(__ufT2:CreateTexture(nil, "ARTWORK"))
+    __ufT2:SetMinMaxValues(0, 100); __ufT2:SetValue(65)
+    SmoothAnimatedBars.AddBar(__ufT2, 'target', 'health')
+    __cast(172, 'Cast-2')
+""")
+run(ed, 0.5)
+check(ed.eval("""(function()
+    local m = (select(4, __ns.Marker.State()))[__ufT2]
+    local a = m and m.window.points.CENTER
+    return m and m.window.shown and a and a.rel == __ufHost.Portrait and m.window.level == 25
+end)()"""), "an external target frame with a portrait: the kill icon centres on the portrait, under +21 above it")
+MT2 = "(select(4, __ns.Marker.State()))[__ufT2]"
+check(ed.eval(MT2 + ".window.parent == __ufHost"), "and belongs to that frame, not the bar")
+ed.execute("__ufHost.Portrait:Hide()")
+run(ed, 0.3)
+check(not ed.eval(MT2 + ".window.shown"), "the portrait turned off: no icon over the bar's text")
+ed.execute("__ufHost.Portrait:Show()")
+run(ed, 0.3)
+check(ed.eval(MT2 + ".window.shown and " + MT2 + ".window.parent == __ufHost and " + MT2 + ".window.level == 25"),
+      "and on again: back on it, with its frame")
 check(not any("Error in" in m for m in chat(ed)), "no errors")
 
 # Nameplates of another addon's own (FlareUI's, asked for), handed over with their tokens: the plates' DoT marker on
@@ -7830,6 +7886,16 @@ check(fp.eval("__fm(1).clip.level") == 7 and fp.eval("(select(2, __ours(__fp[1])
       and not fp.eval("__fm(1).window.shown"),
       "at the level the addon asked for, the plate's liquid a level above it, and no kill icon (beside the plate is the "
       "addon's own)")
+fp.execute("__fp[1]:SetReverseFill(true)")
+run(fp, 0.5)
+check(fp.eval("""(function()
+    local m = __fm(1)
+    local _, _, mover = __ours(__fp[1])
+    local a, c = mover.points.TOPLEFT, m.clip.points.TOPLEFT
+    return m.clip.shown and m.mirror == true and a and a.rel == m.endFill and a.relPoint == "TOPRIGHT" and c.x == 0
+end)()"""), "a plate filling from the right: its DoTs mirror with it, still cut at the bar")
+fp.execute("__fp[1]:SetReverseFill(false)")
+run(fp, 0.5)
 check(fp.eval("""(function()
     local _, _, mover = __ours(__fp[1])
     local a = mover.points.TOPRIGHT

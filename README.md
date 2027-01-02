@@ -461,7 +461,9 @@ drops one that turns forbidden after it was added. Thanks to Todd Harris for fin
   bar filling from the left), the mana build-up and a warrior's Rage Fury. These are measured against the player's
   real health and mana, so they fit a bar that shows a percentage. Your own heal prediction is left as it is.
 - A target's health bar gets the DoT marker (when the player has it on): the player's damage over time on the target
-  as liquids past the health, measured against the target's real health. No kill icon, as your portrait is your own.
+  as liquids past the health, measured against the target's real health, on a bar filling from either side. The
+  kill icon goes on your frame's portrait (its `Portrait` or `portrait` field, up to four parents above the bar), or
+  where the player has placed it; with no portrait shown it stays away.
   The marker then sits at `level` and the health liquid one level higher, so its front lies over the marker.
 
 Players can switch other addons' bars off under Other Addons in the editor or with `/sab off`.

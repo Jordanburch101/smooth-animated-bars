@@ -2191,13 +2191,23 @@ function External.SetMirror(b, on, force)
     if on then
         clip:SetPoint("TOPLEFT", bar, "TOPLEFT", -spill, spill)
         clip:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 0, -spill)
-        mover:SetPoint("TOPLEFT", fill, "TOPLEFT")
-        mover:SetPoint("BOTTOMLEFT", fill, "BOTTOMLEFT")
+        if b.front then
+            mover:SetPoint("TOPLEFT", b.front, "TOPRIGHT")
+            mover:SetPoint("BOTTOMLEFT", b.front, "BOTTOMRIGHT")
+        else
+            mover:SetPoint("TOPLEFT", fill, "TOPLEFT")
+            mover:SetPoint("BOTTOMLEFT", fill, "BOTTOMLEFT")
+        end
     else
         clip:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, spill)
         clip:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", spill, -spill)
-        mover:SetPoint("TOPRIGHT", fill, "TOPRIGHT")
-        mover:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT")
+        if b.front then
+            mover:SetPoint("TOPRIGHT", b.front, "TOPLEFT")
+            mover:SetPoint("BOTTOMRIGHT", b.front, "BOTTOMLEFT")
+        else
+            mover:SetPoint("TOPRIGHT", fill, "TOPRIGHT")
+            mover:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT")
+        end
     end
     mover:SetWidth(b.width)
     local tint = b.plateTint
@@ -3221,7 +3231,7 @@ function Bars.Moved(bar)
     return b and b.front ~= nil or false
 end
 
--- Where a bar's liquid ends: on the left edge of region (the DoT marker's span, Marker.lua), or with nil
+-- Where a bar's liquid ends: on the left edge of region (or its right edge when mirrored, Marker.lua), or with nil
 -- back on the bar's own fill edge.
 function Bars.Front(bar, region)
     local b = StateFor(bar)
@@ -3230,8 +3240,13 @@ function Bars.Front(bar, region)
     local mover = b.mover
     mover:ClearAllPoints()
     if region then
-        mover:SetPoint("TOPRIGHT", region, "TOPLEFT")
-        mover:SetPoint("BOTTOMRIGHT", region, "BOTTOMLEFT")
+        if b.mirror then
+            mover:SetPoint("TOPLEFT", region, "TOPRIGHT")
+            mover:SetPoint("BOTTOMLEFT", region, "BOTTOMRIGHT")
+        else
+            mover:SetPoint("TOPRIGHT", region, "TOPLEFT")
+            mover:SetPoint("BOTTOMRIGHT", region, "BOTTOMLEFT")
+        end
     elseif b.mirror then -- another addon's bar filling from the right (External.SetMirror)
         local fill = b.proxy:GetStatusBarTexture()
         mover:SetPoint("TOPLEFT", fill, "TOPLEFT")
